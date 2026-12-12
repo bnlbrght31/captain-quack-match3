@@ -1016,6 +1016,437 @@ body {
   }
 }
 
+/* ---- stars ------------------------------------------------------------------------------ */
+
+.stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.star {
+  display: inline-block;
+  color: rgba(18, 53, 91, 0.18);
+}
+
+.star svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.star.on {
+  color: #ffc21a;
+  filter: drop-shadow(0 1px 0 #d99a00);
+}
+
+.stars.big {
+  gap: 10px;
+  margin: 8px 0 4px;
+}
+
+.stars.big .star:nth-child(2) {
+  transform: translateY(-12px);
+}
+
+.score.hurry:not(.timer) {
+  background: #ffe1e1;
+  color: #c2272d;
+}
+
+/* ---- level: goal strip ------------------------------------------------------------------ */
+
+.goal-strip {
+  position: relative;
+  z-index: 2;
+  width: calc(100% - 32px);
+  max-width: 720px;
+  margin: 8px auto 0;
+  padding: 6px 12px 8px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: 0 2px 8px rgba(18, 53, 91, 0.12);
+}
+
+.goal-items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.goal-label {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.65;
+}
+
+.goal-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.goal-icon svg {
+  display: block;
+  width: 26px;
+  height: 26px;
+}
+
+.goal-count {
+  min-width: 1.4ch;
+  font-size: 22px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.goal-count.done {
+  color: #1f9e53;
+}
+
+.starbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.starbar-first,
+.starbar-mark {
+  display: block;
+  width: 20px;
+  height: 20px;
+  color: rgba(18, 53, 91, 0.25);
+}
+
+.starbar-first svg,
+.starbar-mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.starbar-first.on,
+.starbar-mark.on {
+  color: #ffc21a;
+}
+
+.starbar-track {
+  position: relative;
+  flex: 1;
+  height: 10px;
+  margin-right: 10px;
+  border-radius: 999px;
+  background: rgba(18, 53, 91, 0.12);
+}
+
+.starbar-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ffd21f, #ffad1f);
+  transition: width 300ms ease-out;
+}
+
+.starbar-mark {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+/* ---- level cards ------------------------------------------------------------------------ */
+
+.level-number {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.65;
+}
+
+.level-name {
+  margin: 2px 0 8px;
+  font-size: 30px;
+  font-weight: 900;
+}
+
+.level-goal-title {
+  margin: 14px 0 6px;
+  font-size: 20px;
+  font-weight: 900;
+}
+
+.level-moves {
+  margin: 8px 0 0;
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.goal-picture {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 10px 16px;
+}
+
+.goal-big-item {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.goal-big-count {
+  font-size: 20px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.goal-big-icon svg {
+  display: block;
+  width: 44px;
+  height: 44px;
+}
+
+.goal-big-text {
+  font-size: 22px;
+  font-weight: 900;
+}
+
+/* The cow cries on the "So close!" card: a gentle sob and falling tears. */
+.crying-cow {
+  position: relative;
+  width: 150px;
+  height: 150px;
+  margin: -8px auto 0;
+}
+
+.crying-cow img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  /* The art is a head-and-shoulders crop: fade the cut-off body into the card. */
+  -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent 96%);
+  mask-image: linear-gradient(to bottom, #000 72%, transparent 96%);
+  animation: sob 1.3s ease-in-out infinite;
+  transform-origin: 50% 90%;
+}
+
+@keyframes sob {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  20% {
+    transform: translateY(2px) scale(1.02, 0.97);
+  }
+  35% {
+    transform: translateY(0) scale(0.99, 1.02);
+  }
+  50% {
+    transform: translateY(2px) scale(1.02, 0.97);
+  }
+}
+
+.tear-drop {
+  position: absolute;
+  top: 74%;
+  width: 11px;
+  height: 15px;
+  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  background: #62b3f5;
+  opacity: 0;
+  animation: tear-fall 1.3s ease-in infinite;
+}
+
+.tear-drop.left {
+  left: calc(22.4% - 5px);
+}
+
+.tear-drop.right {
+  left: calc(77.6% - 5px);
+}
+
+.tear-drop.late {
+  animation-delay: 0.65s;
+}
+
+@keyframes tear-fall {
+  0% {
+    opacity: 0;
+    transform: translateY(0) scale(0.6);
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(46px) scale(1);
+  }
+}
+
+/* ---- level map -------------------------------------------------------------------------- */
+
+.screen.map .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  padding-bottom: 10px;
+  background: linear-gradient(180deg, var(--sky-top) 70%, rgba(212, 241, 252, 0));
+}
+
+.map-body {
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 0 16px 40px;
+}
+
+.map-section {
+  position: relative;
+}
+
+.map-title {
+  position: absolute;
+  top: 8px;
+  left: 0;
+  right: 0;
+  margin: 0;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 900;
+}
+
+.map-path-wrap,
+.map-path {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.map-path path {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.85);
+  stroke-width: 10;
+  stroke-linecap: round;
+  stroke-dasharray: 2 16;
+}
+
+.map-stop {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  transform: translate(-50%, -38px);
+}
+
+.map-node {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border: 4px solid #fff;
+  border-radius: 50%;
+  background: #4aa8ff;
+  color: #fff;
+  font: inherit;
+  box-shadow: 0 4px 0 rgba(18, 53, 91, 0.25);
+  cursor: pointer;
+}
+
+.map-section-2 .map-node {
+  background: #26b8a9;
+}
+
+.map-section-3 .map-node {
+  background: #7b6cf0;
+}
+
+/* Finished stops keep their sea's color (stars show underneath); only the next one glows yellow. */
+
+.map-node.current {
+  background: var(--sun);
+  color: var(--ink);
+  animation: node-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes node-pulse {
+  50% {
+    transform: scale(1.12);
+    box-shadow: 0 0 0 8px rgba(255, 210, 31, 0.35);
+  }
+}
+
+.map-node.locked {
+  background: #c8d4df;
+  color: #7d8c9b;
+  cursor: default;
+  box-shadow: none;
+}
+
+.map-num {
+  font-size: 26px;
+  font-weight: 900;
+}
+
+.map-lock svg {
+  display: block;
+  width: 26px;
+  height: 26px;
+}
+
+.map-me {
+  position: absolute;
+  top: -10px;
+  left: 56px;
+  animation: me-bob 1.6s ease-in-out infinite;
+}
+
+.map-me .avatar {
+  border: 3px solid #fff;
+  box-shadow: 0 3px 8px rgba(18, 53, 91, 0.3);
+}
+
+@keyframes me-bob {
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+.star-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 14px 0 10px;
+  min-height: 44px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.85);
+  font-size: 20px;
+  font-weight: 900;
+}
+
+.star-chip-icon {
+  display: block;
+  width: 24px;
+  height: 24px;
+  color: #ffc21a;
+}
+
+.star-chip-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sea svg {
     animation: none;

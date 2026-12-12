@@ -10,13 +10,9 @@ import {
   type Clock,
 } from '../../game/clock';
 import { getProfile, recordMinuteScore, saveFreePlay } from '../../game/save';
-import { BoardView } from '../board-view';
-import { GameController, type Hud } from '../controller';
 import { h, type Screen } from '../dom';
-import { ICONS } from '../icons';
-import { fitCellSize } from '../layout';
-import { MAX_CELL, TIMING } from '../timing';
-import { confirmDialog, formatScore, iconButton, muteButton } from '../widgets';
+import { confirmDialog, formatScore } from '../widgets';
+import { gameShell, pill } from './game-shell';
 import { leaderboardList } from './leaderboard';
 
 export type PlayMode = 'free' | 'minute';
@@ -25,8 +21,8 @@ export const MINUTE_MS = 60_000;
 const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
 
 /**
- * The game screen. Free play picks up the kid's saved board and saves after every move;
- * Minute Rush counts down from 60 seconds and ends on the results card.
+ * Free play and Minute Rush. Free play picks up the kid's saved board and saves after every
+ * move; Minute Rush counts down from 60 seconds and ends on the results card.
  */
 export function playScreen(app: App, profileId: string, mode: PlayMode): Screen {
   const profile = getProfile(app.store.data, profileId);
@@ -38,85 +34,32 @@ export function playScreen(app: App, profileId: string, mode: PlayMode): Screen 
   const rng = createRng(Date.now() >>> 0);
   const saved = mode === 'free' ? profile.freePlay : null;
   const state: GameState = saved ? { board: saved.board, score: saved.score, movesMade: saved.movesMade } : newGame(rng);
-
-  // ---- layout ----
-  const scoreEl = h('span', { class: 'score-value' }, '0');
-  const sideValue = h('span', { class: 'score-value' });
-  const side = h(
-    'div',
-    { class: `score side ${mode === 'minute' ? 'timer' : ''}`, role: mode === 'minute' ? 'timer' : 'status' },
-    h('span', { class: 'score-label' }, mode === 'minute' ? 'Time' : 'Best'),
-    sideValue,
-  );
-  const bannerEl = h('div', { class: 'banner', 'aria-live': 'assertive' });
-  const frame = h('div', { class: 'board-frame' });
-  const stage = h('main', { class: 'stage' }, frame, bannerEl);
-  const el = h(
-    'div',
-    { class: 'screen play' },
-    h(
-      'header',
-      { class: 'hud' },
-      iconButton(ICONS.home, 'Home', () => void leave()),
-      h(
-        'div',
-        { class: 'score', role: 'status', 'aria-live': 'polite' },
-        h('span', { class: 'score-label' }, 'Score'),
-        scoreEl,
-      ),
-      side,
-      muteButton(app.sfx),
-    ),
-    stage,
-  );
-
-  let lastScore = state.score;
-  const hud: Hud = {
-    setScore(score) {
-      scoreEl.textContent = formatScore(score);
-      if (score > lastScore) scoreEl.animate([{ transform: 'scale(1.25)' }, { transform: 'scale(1)' }], { duration: 220, easing: 'ease-out' });
-      lastScore = score;
-    },
-    banner(text) {
-      bannerEl.textContent = text;
-      bannerEl.animate(
-        [
-          { opacity: 0, transform: 'translate(-50%, -50%) scale(0.5) rotate(-6deg)' },
-          { opacity: 1, transform: 'translate(-50%, -50%) scale(1.08) rotate(2deg)', offset: 0.18 },
-          { opacity: 1, transform: 'translate(-50%, -50%) scale(1) rotate(0deg)', offset: 0.75 },
-          { opacity: 0, transform: 'translate(-50%, -50%) scale(0.9)' },
-        ],
-        { duration: TIMING.bannerMs, easing: 'ease-out' },
-      );
-    },
-  };
+  const side = mode === 'minute' ? pill('Time', 'timer', 'timer') : pill('Best');
 
   // ---- free play: save after every move, cheer a new best ----
   const startBest = profile.freePlayBest;
   let cheered = false;
-  const showBest = (best: number) => (sideValue.textContent = formatScore(best));
   const onSettled = (s: GameState) => {
     if (mode !== 'free') return;
     app.store.update((save) => saveFreePlay(save, profileId, s));
-    showBest(Math.max(startBest, s.score));
+    side.set(formatScore(Math.max(startBest, s.score)));
     if (!cheered && startBest > 0 && s.score > startBest) {
       cheered = true;
-      hud.banner('New best!');
+      shell.hud.banner('New best!');
       app.sfx.fanfare();
     }
   };
 
-  const view = new BoardView(frame);
-  const controller = new GameController(state, view, app.sfx, hud, rng, { onSettled });
-  controller.start();
-
-  const fit = () => {
-    const width = stage.clientWidth - 32 - 20;
-    const height = stage.clientHeight - 24 - 20;
-    if (width > 0 && height > 0) view.setCellSize(fitCellSize(width, height, state.board.rows, state.board.cols, MAX_CELL));
-  };
-  const observer = new ResizeObserver(fit);
-  observer.observe(stage);
+  const shell = gameShell({
+    app,
+    state,
+    rng,
+    pills: [side.el],
+    onHome: () => void leave(),
+    controller: { onSettled },
+  });
+  const { controller, hud } = shell;
+  const el = shell.el;
 
   // ---- Minute Rush ----
   let clock: Clock = newClock(MINUTE_MS);
@@ -127,8 +70,8 @@ export function playScreen(app: App, profileId: string, mode: PlayMode): Screen 
 
   const showTime = () => {
     const s = secondsShown(clock, performance.now());
-    sideValue.textContent = formatClock(s);
-    side.classList.toggle('hurry', s <= 10 && phase === 'running');
+    side.set(formatClock(s));
+    side.el.classList.toggle('hurry', s <= 10 && phase === 'running');
     if (s !== lastShown && s <= 5 && s > 0 && phase === 'running') app.sfx.tick();
     lastShown = s;
   };
@@ -236,17 +179,14 @@ export function playScreen(app: App, profileId: string, mode: PlayMode): Screen 
   };
 
   if (mode === 'minute') void countdown();
-  else showBest(startBest);
-
-  if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__cq = { controller, view, app };
+  else side.set(formatScore(startBest));
 
   return {
     el,
     destroy() {
       destroyed = true;
       window.clearInterval(timer);
-      controller.destroy();
-      observer.disconnect();
+      shell.destroy();
       document.removeEventListener('visibilitychange', onVisibility);
     },
   };

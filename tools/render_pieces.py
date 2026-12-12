@@ -9,6 +9,7 @@ Each character is drawn into a square transparent tile, framed on its head. Fram
   <piece>_happy.png  happy (shown when the piece is part of a match)
   <piece>_blink.png  eyes shut (idle blinks)
   bigDino_grin.png   Big Dino's big grin, for bombs (milestone 3)
+  cow_cry.png        the cow crying, for the "So close!" card (512 px, tears drawn here)
 
 Needs Homebrew's Python with pycairo:
   /opt/homebrew/bin/python3 tools/render_pieces.py            # -> public/pieces/
@@ -35,6 +36,38 @@ import friends3  # noqa: E402
 friends.SHADOW[0] = 0  # no ground shadows on a tile
 
 
+def cow_tears(ctx):
+    """Tear streams down the cow's cheeks, in the cow's own units (eyes sit at x=±0.42, y=-2.70)."""
+    for side in (-1, 1):
+        x0, y0 = side * 0.47, -2.62
+        x1, y1 = side * 0.74, -2.08
+        # the stream
+        ctx.new_path()
+        ctx.move_to(x0 - side * 0.03, y0)
+        ctx.curve_to(x0 + side * 0.06, y0 + 0.18, x1 - side * 0.06, y1 - 0.2, x1 - side * 0.035, y1)
+        ctx.line_to(x1 + side * 0.035, y1)
+        ctx.curve_to(x1 + side * 0.02, y1 - 0.22, x0 + side * 0.14, y0 + 0.12, x0 + side * 0.05, y0)
+        ctx.close_path()
+        grad = cairo.LinearGradient(0, y0, 0, y1)
+        grad.add_color_stop_rgba(0, 0.55, 0.82, 0.98, 0.55)
+        grad.add_color_stop_rgba(1, 0.40, 0.72, 0.96, 0.9)
+        ctx.set_source(grad)
+        ctx.fill()
+        # a fat drop at the end of each stream
+        dx, dy = x1, y1 + 0.06
+        ctx.new_path()
+        ctx.move_to(dx, dy - 0.13)
+        ctx.curve_to(dx + 0.03, dy - 0.07, dx + 0.075, dy - 0.02, dx + 0.075, dy + 0.03)
+        ctx.arc(dx, dy + 0.03, 0.075, 0, 3.14159)
+        ctx.curve_to(dx - 0.075, dy - 0.02, dx - 0.03, dy - 0.07, dx, dy - 0.13)
+        ctx.close_path()
+        ctx.set_source_rgba(0.38, 0.70, 0.96, 0.95)
+        ctx.fill()
+        ctx.arc(dx - 0.025, dy + 0.01, 0.022, 0, 6.2832)
+        ctx.set_source_rgba(1, 1, 1, 0.85)
+        ctx.fill()
+
+
 # Each piece: how to draw it at anchor (0, 0) with scale 1, and the head's framing box in those
 # units: (center x, center y, half size). Picked by eye from a gridded debug render.
 PIECES = {
@@ -50,6 +83,7 @@ PIECES = {
             idle={},
             happy=dict(eyes='happy', smile=1.0, ears=1.0),
             blink={},  # the cow's stitched eyes are always shut
+            cry=dict(brows=(-1.0, -1.0), mouth=0.8, _after=cow_tears, _size=512),
         ),
     ),
     'mono': dict(
@@ -76,6 +110,9 @@ PIECES = {
 
 
 def render_tile(piece, frame_kw, size=TILE):
+    frame_kw = dict(frame_kw)
+    after = frame_kw.pop('_after', None)
+    size = frame_kw.pop('_size', size)
     cx, cy, half = piece['box']
     surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
     ctx = cairo.Context(surf)
@@ -83,7 +120,11 @@ def render_tile(piece, frame_kw, size=TILE):
     ctx.translate(size / 2, size / 2)
     ctx.scale(scale, scale)
     ctx.translate(-cx, -cy)
+    ctx.save()
     piece['draw'](ctx, **frame_kw)
+    ctx.restore()
+    if after:
+        after(ctx)
     return surf
 
 

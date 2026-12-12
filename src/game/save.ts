@@ -20,6 +20,12 @@ export interface FreePlaySave {
   movesMade: number;
 }
 
+/** One level's best result for a kid. Stars never go down when replaying. */
+export interface LevelProgress {
+  stars: number;
+  best: number;
+}
+
 export interface Profile {
   id: string;
   name: string;
@@ -29,6 +35,8 @@ export interface Profile {
   freePlay: FreePlaySave | null;
   freePlayBest: number;
   minuteBest: number;
+  /** Level id → best stars and score. A level is finished once it has a star. */
+  levels: Record<number, LevelProgress>;
 }
 
 export interface MinuteScore {
@@ -88,6 +96,7 @@ export function addProfile(
     freePlay: null,
     freePlayBest: 0,
     minuteBest: 0,
+    levels: {},
   };
   return { save: { ...save, profiles: [...save.profiles, profile] }, profile };
 }
@@ -133,6 +142,45 @@ export function saveFreePlay(save: SaveData, id: string, state: GameState | null
     freePlay: state ? { board: state.board, score: state.score, movesMade: state.movesMade } : null,
     freePlayBest: Math.max(p.freePlayBest, state?.score ?? 0),
   }));
+}
+
+// ---- levels --------------------------------------------------------------------------------
+
+/**
+ * Record a level result. Stars and best score only ever go up. Returns whether this was the
+ * first time the level was finished (which unlocks the next one).
+ */
+export function recordLevel(
+  save: SaveData,
+  id: string,
+  levelId: number,
+  stars: number,
+  score: number,
+): { save: SaveData; firstClear: boolean; moreStars: boolean } {
+  const profile = getProfile(save, id);
+  if (!profile) return { save, firstClear: false, moreStars: false };
+  const old = profile.levels[levelId] ?? { stars: 0, best: 0 };
+  const next: LevelProgress = { stars: Math.max(old.stars, stars), best: Math.max(old.best, stars > 0 ? score : 0) };
+  return {
+    save: patchProfile(save, id, (p) => ({ ...p, levels: { ...p.levels, [levelId]: next } })),
+    firstClear: old.stars === 0 && stars > 0,
+    moreStars: stars > old.stars,
+  };
+}
+
+/** Level 1 is always open; every other level opens once the one before it is finished. */
+export function isLevelUnlocked(profile: Profile, levelId: number): boolean {
+  return levelId === 1 || (profile.levels[levelId - 1]?.stars ?? 0) > 0;
+}
+
+export function totalStars(profile: Profile): number {
+  return Object.values(profile.levels).reduce((sum, l) => sum + l.stars, 0);
+}
+
+/** The level to play next: the first unfinished one (or the last level if all are done). */
+export function nextLevel(profile: Profile, levelCount: number): number {
+  for (let id = 1; id <= levelCount; id++) if (!(profile.levels[id]?.stars > 0)) return id;
+  return levelCount;
 }
 
 // ---- Minute Rush ---------------------------------------------------------------------------
@@ -217,7 +265,19 @@ function validProfile(x: unknown): Profile | null {
     freePlay,
     freePlayBest: isInt(x.freePlayBest) ? x.freePlayBest : 0,
     minuteBest: isInt(x.minuteBest) ? x.minuteBest : 0,
+    levels: validLevels(x.levels),
   };
+}
+
+function validLevels(x: unknown): Record<number, LevelProgress> {
+  const out: Record<number, LevelProgress> = {};
+  if (!isObj(x)) return out;
+  for (const [key, v] of Object.entries(x)) {
+    const id = Number(key);
+    if (!Number.isInteger(id) || id < 1 || !isObj(v) || !isInt(v.stars) || !isInt(v.best)) continue;
+    out[id] = { stars: Math.min(3, Math.max(0, v.stars)), best: Math.max(0, v.best) };
+  }
+  return out;
 }
 
 function validScore(x: unknown): MinuteScore | null {

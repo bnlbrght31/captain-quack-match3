@@ -5,13 +5,17 @@ import {
   deleteProfile,
   emptySave,
   getProfile,
+  isLevelUnlocked,
   MAX_PROFILES,
   minuteLeaderboard,
+  nextLevel,
   parseSave,
+  recordLevel,
   recordMinuteScore,
   saveFreePlay,
   serializeSave,
   TOP_SCORES,
+  totalStars,
   updateProfile,
   validateBoard,
   validateName,
@@ -149,6 +153,57 @@ describe('Minute Rush top 10', () => {
     if ('error' in r) throw new Error(r.error);
     save = r.save;
     expect(minuteLeaderboard(save)[0].name).toBe('Samuel');
+  });
+});
+
+describe('level progress', () => {
+  it('only opens a level once the one before it is finished', () => {
+    let save = withProfiles('Sam');
+    const p = () => getProfile(save, 'id-0')!;
+    expect(isLevelUnlocked(p(), 1)).toBe(true);
+    expect(isLevelUnlocked(p(), 2)).toBe(false);
+    save = recordLevel(save, 'id-0', 1, 0, 300).save; // failed attempt
+    expect(isLevelUnlocked(p(), 2)).toBe(false);
+    const r = recordLevel(save, 'id-0', 1, 1, 400);
+    expect(r.firstClear).toBe(true);
+    save = r.save;
+    expect(isLevelUnlocked(p(), 2)).toBe(true);
+    expect(isLevelUnlocked(p(), 3)).toBe(false);
+  });
+
+  it('can raise stars on a replay but never lower them', () => {
+    let save = recordLevel(withProfiles('Sam'), 'id-0', 1, 2, 800).save;
+    const worse = recordLevel(save, 'id-0', 1, 1, 300);
+    expect(worse.moreStars).toBe(false);
+    expect(getProfile(worse.save, 'id-0')!.levels[1]).toEqual({ stars: 2, best: 800 });
+    const better = recordLevel(worse.save, 'id-0', 1, 3, 1200);
+    expect(better.moreStars).toBe(true);
+    save = better.save;
+    expect(getProfile(save, 'id-0')!.levels[1]).toEqual({ stars: 3, best: 1200 });
+  });
+
+  it('adds up stars and finds the next level to play', () => {
+    let save = withProfiles('Sam');
+    save = recordLevel(save, 'id-0', 1, 3, 900).save;
+    save = recordLevel(save, 'id-0', 2, 1, 200).save;
+    const p = getProfile(save, 'id-0')!;
+    expect(totalStars(p)).toBe(4);
+    expect(nextLevel(p, 30)).toBe(3);
+    expect(nextLevel(getProfile(withProfiles('Ada'), 'id-0')!, 30)).toBe(1);
+  });
+
+  it('keeps level progress through a save and load, dropping junk', () => {
+    const save = recordLevel(withProfiles('Sam'), 'id-0', 1, 3, 900).save;
+    expect(parseSave(serializeSave(save))).toEqual(save);
+    const data = JSON.parse(serializeSave(save));
+    data.profiles[0].levels = { 1: { stars: 9, best: 50 }, x: { stars: 1, best: 1 }, 2: 'no' };
+    expect(parseSave(JSON.stringify(data)).profiles[0].levels).toEqual({ 1: { stars: 3, best: 50 } });
+  });
+
+  it('loads a save from before levels existed', () => {
+    const data = JSON.parse(serializeSave(withProfiles('Sam')));
+    delete data.profiles[0].levels;
+    expect(parseSave(JSON.stringify(data)).profiles[0].levels).toEqual({});
   });
 });
 

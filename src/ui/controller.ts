@@ -5,6 +5,7 @@ import {
   type CascadeStep,
   type FireEvent,
   type GameState,
+  type MoveOptions,
   type MoveResult,
   type Pos,
   type Rng,
@@ -19,9 +20,13 @@ export interface Hud {
   banner(text: string): void;
 }
 
+export type PlayedMove = Extract<MoveResult, { accepted: true }>;
+
 export interface ControllerOptions {
-  /** Called after every move once the board has settled (used to save free play). */
-  onSettled?: (state: GameState) => void;
+  /** Called after every move once the board has settled (saving free play, level goals). */
+  onSettled?: (state: GameState, result: PlayedMove) => void;
+  /** Per-move engine settings, e.g. which pieces helicopters should fly to. */
+  moveOptions?: () => MoveOptions;
 }
 
 interface Drag {
@@ -171,7 +176,7 @@ export class GameController {
 
   trySwap(a: Pos, b: Pos): Promise<void> {
     return this.run(async () => {
-      const result = makeMove(this.state, a, b, this.rng);
+      const result = makeMove(this.state, a, b, this.rng, this.options.moveOptions?.());
       if (!result.accepted) {
         if (result.reason === 'no-match') {
           // Swap, shake its head, snap back. No move used.
@@ -191,12 +196,30 @@ export class GameController {
 
   tryFire(pos: Pos): Promise<void> {
     return this.run(async () => {
-      const result = tapBooster(this.state, pos, this.rng);
+      const result = tapBooster(this.state, pos, this.rng, this.options.moveOptions?.());
       if (result.accepted) await this.play(result);
     });
   }
 
-  private async play(result: Extract<MoveResult, { accepted: true }>): Promise<void> {
+  /**
+   * Animate a move the screen made itself (the Captain's bonus). Works while input is
+   * locked; it doesn't call onSettled.
+   */
+  playExternal(result: PlayedMove): Promise<void> {
+    if (this.busy) return this.current.then(() => this.playExternal(result));
+    this.busy = true;
+    this.view.showHint(null);
+    this.current = (async () => {
+      try {
+        await this.play(result, false);
+      } finally {
+        this.busy = false;
+      }
+    })();
+    return this.current;
+  }
+
+  private async play(result: PlayedMove, notify = true): Promise<void> {
     let shown = this.state.score;
     let bannerShown = false;
     if (result.combo) {
@@ -228,7 +251,7 @@ export class GameController {
     this.state = result.state;
     this.view.sync(this.state.board);
     this.hud.setScore(this.state.score);
-    this.options.onSettled?.(this.state);
+    if (notify) this.options.onSettled?.(this.state, result);
   }
 
   private async playStep(step: CascadeStep): Promise<void> {

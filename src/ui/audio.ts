@@ -296,6 +296,25 @@ export class Sfx {
     window.setTimeout(() => this.quack(620, 520, 0.26), 750);
   }
 
+  /** A star pops onto the results card; each one rings higher (n = 1, 2, 3). */
+  star(n: number): void {
+    const a = this.ready();
+    if (!a) return;
+    const f = [784, 988, 1175][Math.min(Math.max(n, 1), 3) - 1];
+    const t = a.ctx.currentTime;
+    this.tone('triangle', f, f, t, 0.3, 0.22);
+    this.tone('sine', f * 2, f * 2, t + 0.02, 0.25, 0.08);
+  }
+
+  /** A gentle "aww" for running out of moves (never harsh). */
+  aww(): void {
+    const a = this.ready();
+    if (!a) return;
+    const t = a.ctx.currentTime;
+    this.tone('triangle', 523, 440, t, 0.28, 0.16);
+    this.tone('triangle', 440, 349, t + 0.3, 0.45, 0.16);
+  }
+
   /** Happy little arpeggio and a quack for a big combo. */
   combo(): void {
     const a = this.ready();

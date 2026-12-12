@@ -1,0 +1,784 @@
+[
+  {
+    "id": 1,
+    "name": "Ahoy!",
+    "moves": 15,
+    "shape": [
+      "......",
+      "......",
+      "......",
+      "......",
+      "......",
+      "......"
+    ],
+    "pieces": 4,
+    "goal": {
+      "type": "collect",
+      "targets": [
+        {
+          "piece": "captain",
+          "count": 12
+        }
+      ]
+    },
+    "stars": [
+      2200,
+      2900
+    ]
+  },
+  {
+    "id": 2,
+    "name": "Moo Crew",
+    "moves": 15,
+    "shape": [
+      ".......",
+      ".......",
+      ".......",
+      ".......",
+      ".......",
+      ".......",
+      "......."
+    ],
+    "pieces": 4,
+    "goal": {
+      "type": "collect",
+      "targets": [
+        {
+          "piece": "cow",
+          "count": 14
+        }
+      ]
+    },
+    "stars": [
+      2700,
+      4000
+    ]
+  },
+  {
+    "id": 3,
+    "name": "First Points",
+    "moves": 17,
+    "shape": [
+      ".......",
+      ".......",
+      ".......",
+      ".......",
+      ".......",
+      ".......",
+      "......."
+    ],
+    "pieces": 4,
+    "goal": {
+      "type": "score",
+      "score": 1200
+    },
+    "stars": [
+      3300,
+      4400
+    ]
+  },
+  {
+    "id": 4,
+    "name": "Monkey Business",
+    "moves": 15,
+    "pieces": 4,
+    "goal": {
+      "type": "collect",
+      "targets": [
+        {
+          "piece": "mono",
+          "count": 20
+        }
+      ]
+    },
+    "stars": [
+      3800,
+      5600
+    ]
+  },
+  {
+    "id": 5,
+    "name": "Dino Dash",
+    "moves": 15,
+    "shape": [
+      "#......#",
+      "........",
+      "........",
+      "........",
+      "........",
+      "........",
+      "........",
+      "#......#"
+    ],
+    "pieces": 4,
+    "goal": {
+      "type": "collect",
+      "targets": [
+        {
+          "piece": "bigDino",
+          "count": 16
+        }
+      ]
+    },
+    "stars": [
+      3600,
+      5000
+    ]
+  },
+  {
+    "id": 6,
+    "name": "Deck Swab",
+    "moves": 15,
+    "pieces": 4,
+    "goal": {
+      "type": "score",
+      "score": 1400
+    },
+    "stars": [
+      3800,
+      5700
+    ]
+  },
+  {
+    "id": 7,
+    "name": "Niña Says Hi",
+    "moves": 18,
+    "shape": [
+      ".......",
+      ".......",
+      ".......",
+      ".......",
+      ".......",
+      ".......",
+      "......."
+    ],
+    "pieces": 5,
+    "goal": {
+      "type": "collect",
+      "targets": [
+        {
+          "piece": "ninaDino",
+          "count": 10
+        }
+      ]
+    },
+    "stars": [
+      2000,
+      2600
+    ]
+  },
+  {
+    "id": 8,
+    "name": "Diamond Deck",
+    "moves": 19,
+    "shape": [
+      "##....##",
+      "#......#",
+      "........",
+      "........",
+      "........",
+      "........",
+      "#......#",
+      "##....##"
+    ],
+    "pieces": 5,
+    "goal": {
+      "type": "collect",
+      "targets": [
+        {
+          "piece": "captain",
+          "count": 10
+        },
+        {
+          "piece": "cow",
+          "count": 10
+        }
+      ]
+    },
+    "stars": [
+      2000,
+      3000
+    ]
+  },
+  {
+    "id": 9,
+    "name": "Sea Breeze",
+    "moves": 19,
+    "pieces": 5,
+    "goal": {
+      "type": "score",
+      "score": 1000
+    },
+    "stars": [
+      2500,
+      3400
+    ]
+  },
+  {
+    "id": 10,
+    "name": "Captain’s Heart",
+    "moves": 25,
+    "shape": [
+      "#..##..#",
+      "........",
+      "........",
+      "........",
+      "#......#",
+      "##....##",
+      "###..###"
+    ],
+    "pieces": 5,
+    "goal": {
+      "type": "collect",
+      "targets": [
+        {
+          "piece": "captain",
+          "count": 13
+        }
+      ]
+    },
+    "stars": [
+      2200,
+      2800
+    ]
+  },
+  {
+    "id": 11,
+    "name": "Bull’s Eye",
+    "moves": 20,
+    "pieces": 6,
+    "goal": {
+      "type": "collect",
+      "targets": [
+        {
+          "piece": "bull",
+          "count": 12
+        }
+      ]
+    },
+    "stars": [
+      1900,
+      2600
+    ]
+  },
+  {
+    "id": 12,
+    "name": "Donut Island",
+    "moves": 21,
+    "shape": [
+      "........",
+      "........",
+      "........",
+      "...##...",
+      "...##...",
+      "........",
+      "........",
+      "........"
+    ],
+    "pieces": 5,
+    "goal": {
+      "type": "score",
+      "score": 1500
+    },
+    "stars": [
+      2200,
+      3300
+    ]
+  },
+  {
+    "id": 13,
+    "name": "All Aboard",
+    "moves": 18,
+    "shape": [
+      "........",
+      "........",
+      "........",
+      "........",
+      "#......#",
+      "##....##",
+      "###..###"
+    ],
+    "pieces": 5,
+    "goal": {
+      "type": "collect",
+      "targets": [
+        {
+          "piece": "mono",
+          "count": 14
+        },
+        {
+          "piece": "cow",
+          "count": 10
+        }
+      ]
+    },
+    "stars": [
+      1900,
+      2600
+    ]
+  },
+  {
+    "id": 14,
+    "name": "Stomp Stomp",
+    "moves": 29,
+    "pieces": 6,
+    "goal": {
+      "type": "collect",
+      "targets": [
+        {
+          "piece": "bigDino",
+          "count": 18
+        }
+      ]
+    },
+    "stars": [
+      2800,
+      3300
+    ]
+  },
+  {
+    "id": 15,
+    "name": "Portholes",
+    "moves": 28,
+    "shape": [
+      "........",
+      ".#....#.",
+      "........",
+      "........",
+      "........",
+      "........",
+      ".#....#.",
+      "........"
+    ],
+    "pieces": 6,
+    "goal": {
+      "type": "score",
+      "score": 1500
+    },
+    "stars": [
+      2400,
+      3300
+    ]
+  },
+  {
+    "id": 16,
+    "name": "Red Sky",
+    "moves": 26,
+    "shape": [
+      "#......#",
+      "........",
+      "........",
+      "........",
+      "........",
+      "........",
+      "........",
+      "#......#"
+    ],
+    "pieces": 6,
+    "goal": {
+      "type": "collect",
+      "targets": [
+        {
+          "piece": "captain",
+          "count": 14
+        },
+        {
+          "piece": "ninaDino",
+          "count": 14
+        }
+      ]
+    },
+    "stars": [
+      2300,
+      3100
+    ]
+  },
+  {
+    "id": 17,
+    "name": "Full Steam",
+    "moves": 26,
+    "pieces": 6,
+    "goal": {
+      "type": "score",
+      "score": 1600
+    },
+    "stars": [
+      2600,
+      3600
+    ]
+  },
+  {
+    "id": 18,
+    "name": "Cow Diamonds",
+    "moves": 30,
+    "shape": [
+      "##....##",
+      "#......#",
+      "........",
+      "........",
+      "........",
+      "........",
+      "#......#",
+      "##....##"
+    ],
+    "pieces": 6,
+    "goal": {
+      "type": "collect",
+      "targets": [
+        {
+          "piece": "cow",
+          "count": 18
+        }
+      ]
+    },
+    "stars": [
+      2400,
+      3500
+    ]
+  },
+  {
+    "id": 19,
+    "name": "Best Friends",
+    "moves": 23,
+    "shape": [
+      "#..##..#",
+      "........",
+      "........",
+      "........",
+      "#......#",
+      "##....##",
+      "###..###"
+    ],
+    "pieces": 6,
+    "goal": {
+      "type": "collect",
+      "targets": [
+        {
+          "piece": "captain",
+          "count": 10
+        },
+        {
+          "piece": "cow",
+          "count": 10
+        },
+        {
+          "piece": "mono",
+          "count": 10
+        }
+      ]
+    },
+    "stars": [
+      1500,
+      2100
+    ]
+  },
+  {
+    "id": 20,
+    "name": "Crossroads",
+    "moves": 29,
+    "shape": [
+      "##....##",
+      "##....##",
+      "........",
+      "........",
+      "........",
+      "........",
+      "##....##",
+      "##....##"
+    ],
+    "pieces": 6,
+    "goal": {
+      "type": "score",
+      "score": 1400
+    },
+    "stars": [
+      2200,
+      3000
+    ]
+  },
+  {
+    "id": 21,
+    "name": "Stampede",
+    "moves": 28,
+    "pieces": 6,
+    "goal": {
+      "type": "collect",
+      "targets": [
+        {
+          "piece": "bull",
+          "count": 26
+        }
+      ]
+    },
+    "stars": [
+      2800,
+      4000
+    ]
+  },
+  {
+    "id": 22,
+    "name": "Hourglass",
+    "moves": 28,
+    "shape": [
+      "........",
+      "#......#",
+      "##....##",
+      "###..###",
+      "###..###",
+      "##....##",
+      "#......#",
+      "........"
+    ],
+    "pieces": 6,
+    "goal": {
+      "type": "score",
+      "score": 1500
+    },
+    "stars": [
+      1800,
+      2300
+    ]
+  },
+  {
+    "id": 23,
+    "name": "Dino Duo",
+    "moves": 24,
+    "pieces": 6,
+    "goal": {
+      "type": "collect",
+      "targets": [
+        {
+          "piece": "bigDino",
+          "count": 18
+        },
+        {
+          "piece": "ninaDino",
+          "count": 18
+        }
+      ]
+    },
+    "stars": [
+      2700,
+      3700
+    ]
+  },
+  {
+    "id": 24,
+    "name": "Monkey Ring",
+    "moves": 28,
+    "shape": [
+      "........",
+      "........",
+      "........",
+      "...##...",
+      "...##...",
+      "........",
+      "........",
+      "........"
+    ],
+    "pieces": 6,
+    "goal": {
+      "type": "collect",
+      "targets": [
+        {
+          "piece": "mono",
+          "count": 20
+        }
+      ]
+    },
+    "stars": [
+      2300,
+      3500
+    ]
+  },
+  {
+    "id": 25,
+    "name": "Choppy Seas",
+    "moves": 25,
+    "shape": [
+      "#......#",
+      "........",
+      "........",
+      "........",
+      "........",
+      "........",
+      "........",
+      "#......#"
+    ],
+    "pieces": 6,
+    "goal": {
+      "type": "score",
+      "score": 1800
+    },
+    "stars": [
+      2500,
+      3800
+    ]
+  },
+  {
+    "id": 26,
+    "name": "Ship Shape",
+    "moves": 29,
+    "shape": [
+      "........",
+      "........",
+      "........",
+      "........",
+      "#......#",
+      "##....##",
+      "###..###"
+    ],
+    "pieces": 6,
+    "goal": {
+      "type": "collect",
+      "targets": [
+        {
+          "piece": "captain",
+          "count": 20
+        },
+        {
+          "piece": "bull",
+          "count": 20
+        }
+      ]
+    },
+    "stars": [
+      2300,
+      3200
+    ]
+  },
+  {
+    "id": 27,
+    "name": "Drop Anchor",
+    "moves": 29,
+    "shape": [
+      "###..###",
+      "###..###",
+      "........",
+      "###..###",
+      "###..###",
+      "#..##..#",
+      "#......#",
+      "##....##"
+    ],
+    "pieces": 6,
+    "goal": {
+      "type": "collect",
+      "targets": [
+        {
+          "piece": "cow",
+          "count": 14
+        },
+        {
+          "piece": "mono",
+          "count": 14
+        }
+      ]
+    },
+    "stars": [
+      1400,
+      1600
+    ]
+  },
+  {
+    "id": 28,
+    "name": "Storm Warning",
+    "moves": 29,
+    "shape": [
+      "........",
+      ".#....#.",
+      "........",
+      "........",
+      "........",
+      "........",
+      ".#....#.",
+      "........"
+    ],
+    "pieces": 6,
+    "goal": {
+      "type": "score",
+      "score": 2000
+    },
+    "stars": [
+      2500,
+      3900
+    ]
+  },
+  {
+    "id": 29,
+    "name": "Moo-nlight",
+    "moves": 28,
+    "shape": [
+      "##....##",
+      "#......#",
+      "........",
+      "........",
+      "........",
+      "........",
+      "#......#",
+      "##....##"
+    ],
+    "pieces": 6,
+    "goal": {
+      "type": "collect",
+      "targets": [
+        {
+          "piece": "cow",
+          "count": 22
+        }
+      ]
+    },
+    "stars": [
+      2400,
+      3600
+    ]
+  },
+  {
+    "id": 30,
+    "name": "Captain’s Party",
+    "moves": 26,
+    "shape": [
+      "#..##..#",
+      "........",
+      "........",
+      "........",
+      "#......#",
+      "##....##",
+      "###..###"
+    ],
+    "pieces": 6,
+    "goal": {
+      "type": "collect",
+      "targets": [
+        {
+          "piece": "captain",
+          "count": 12
+        },
+        {
+          "piece": "cow",
+          "count": 12
+        },
+        {
+          "piece": "mono",
+          "count": 12
+        },
+        {
+          "piece": "bigDino",
+          "count": 12
+        },
+        {
+          "piece": "ninaDino",
+          "count": 12
+        },
+        {
+          "piece": "bull",
+          "count": 12
+        }
+      ]
+    },
+    "stars": [
+      1800,
+      2600
+    ]
+  }
+]

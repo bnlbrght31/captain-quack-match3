@@ -5,6 +5,8 @@ import { Sfx } from './ui/audio';
 import { h, type Screen } from './ui/dom';
 import { homeScreen } from './ui/screens/home';
 import { leaderboardScreen } from './ui/screens/leaderboard';
+import { levelScreen } from './ui/screens/level';
+import { mapScreen } from './ui/screens/map';
 import { playScreen, type PlayMode } from './ui/screens/play';
 import { profileEditScreen } from './ui/screens/profile-edit';
 import { profilesScreen } from './ui/screens/profiles';
@@ -52,6 +54,14 @@ export class App {
 
   showPlay(profileId: string, mode: PlayMode): void {
     this.show(playScreen(this, profileId, mode));
+  }
+
+  showMap(profileId: string): void {
+    this.show(mapScreen(this, profileId));
+  }
+
+  showLevel(profileId: string, levelId: number): void {
+    this.show(levelScreen(this, profileId, levelId));
   }
 
   /** The Top 10. From a player's home, back goes there; from the start screen, back to players. */

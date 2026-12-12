@@ -1,12 +1,12 @@
-import { activationFor, type BlastOptions } from './blast';
-import { getPiece, isBooster } from './board';
+import { activationFor, type Activation, type BlastOptions } from './blast';
+import { cloneBoard, getPiece, isBooster, playablePositions } from './board';
 import { blastStep, resolveCascades, type CascadeStep } from './cascade';
-import { planCombo, type ComboKind } from './combos';
+import { planCombo, type ComboKind, type Conversion } from './combos';
 import { createBoard, type NewBoardOptions } from './generate';
 import { checkSwap, hasValidMove, swapPieces, type SwapRejection } from './moves';
-import type { Rng } from './rng';
+import { shuffleInPlace, type Rng } from './rng';
 import { shuffleBoard, type ShuffleResult } from './shuffle';
-import type { Board, Pos } from './types';
+import type { Board, BoosterPiece, Pos } from './types';
 
 export interface GameState {
   board: Board;
@@ -50,7 +50,8 @@ function finish(
   afterFirst: Board,
   rng: Rng,
   swappedCells: Pos[],
-): MoveResult {
+  countsAsMove = true,
+): Extract<MoveResult, { accepted: true }> {
   const cascade = resolveCascades(afterFirst, rng, first ? { startStep: 2 } : { swapped: swappedCells });
   const steps = first ? [first, ...cascade.steps] : cascade.steps;
   const points = steps.reduce((sum, s) => sum + s.points, 0);
@@ -62,7 +63,7 @@ function finish(
   }
   return {
     accepted: true,
-    state: { board, score: state.score + points, movesMade: state.movesMade + 1 },
+    state: { board, score: state.score + points, movesMade: state.movesMade + (countsAsMove ? 1 : 0) },
     swapped,
     combo,
     steps,
@@ -111,4 +112,60 @@ export function tapBooster(state: GameState, pos: Pos, rng: Rng, options: MoveOp
   if (!piece.booster) return { accepted: false, reason: 'not-booster', state };
   const first = blastStep(state.board, [activationFor(piece, pos)], [pos], rng, options);
   return finish(state, state.board, null, first, first.board, rng, []);
+}
+
+/**
+ * Captain's bonus (levels): when the goal is done, each move left turns a random piece into
+ * a rocket and they all fire for extra points. Doesn't count as a move. Null if no moves left.
+ */
+export function captainsBonus(
+  state: GameState,
+  rockets: number,
+  rng: Rng,
+): Extract<MoveResult, { accepted: true }> | null {
+  const spots = shuffleInPlace(
+    rng,
+    playablePositions(state.board).filter((p) => state.board.cells[p.row][p.col]?.type),
+  ).slice(0, Math.max(0, rockets));
+  if (spots.length === 0) return null;
+
+  const board = cloneBoard(state.board);
+  const conversions: Conversion[] = [];
+  const activations: Activation[] = [];
+  for (const pos of spots) {
+    const from = board.cells[pos.row][pos.col];
+    if (!from?.type) continue;
+    const to: BoosterPiece = {
+      id: board.nextId++,
+      booster: 'rocket',
+      orientation: rng() < 0.5 ? 'horizontal' : 'vertical',
+    };
+    board.cells[pos.row][pos.col] = to;
+    conversions.push({ pos, from, to });
+    activations.push({ kind: 'rocket', origin: pos, orientation: to.orientation });
+  }
+  const first = blastStep(board, activations, spots, rng, {}, conversions);
+  return finish(state, state.board, null, first, first.board, rng, [], false);
+}
+
+/**
+ * The full Captain's bonus as a series of rounds: up to `perRound` rockets fire together,
+ * the board refills, then the next round. Rounds keep every leftover move worth about the
+ * same (one big volley would mostly hit the same rows twice).
+ */
+export function captainsBonusRounds(
+  state: GameState,
+  movesLeft: number,
+  rng: Rng,
+  perRound = 3,
+): Extract<MoveResult, { accepted: true }>[] {
+  const rounds: Extract<MoveResult, { accepted: true }>[] = [];
+  let current = state;
+  for (let left = movesLeft; left > 0; left -= perRound) {
+    const round = captainsBonus(current, Math.min(perRound, left), rng);
+    if (!round) break;
+    rounds.push(round);
+    current = round.state;
+  }
+  return rounds;
 }

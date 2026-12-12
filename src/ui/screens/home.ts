@@ -1,5 +1,6 @@
 import type { App } from '../../app';
-import { getProfile, saveFreePlay } from '../../game/save';
+import { getProfile, nextLevel, saveFreePlay, totalStars } from '../../game/save';
+import { LEVELS } from '../../levels';
 import { h, type Screen } from '../dom';
 import { ICONS } from '../icons';
 import { avatar, confirmDialog, formatScore, muteButton } from '../widgets';
@@ -37,6 +38,12 @@ export function homeScreen(app: App, profileId: string): Screen {
   const play = (label: string, onClick: () => void, primary = true) =>
     h('button', { class: `btn ${primary ? 'btn-primary' : 'btn-secondary'}`, type: 'button', onclick: onClick }, label);
 
+  const levelsText = () => {
+    const done = Object.values(profile.levels).filter((l) => l.stars > 0).length;
+    if (done >= LEVELS.length) return 'You finished every level! Go back for more stars.';
+    return `Up next: level ${nextLevel(profile, LEVELS.length)}`;
+  };
+
   const saved = profile.freePlay;
   const freeButtons = saved
     ? [play(`Keep playing (${formatScore(saved.score)})`, () => app.showPlay(profileId, 'free')), play('New board', newBoard, false)]
@@ -61,6 +68,13 @@ export function homeScreen(app: App, profileId: string): Screen {
       'main',
       { class: 'screen-body' },
       h('h1', { class: 'screen-title' }, `Hi, ${profile.name}!`),
+      card(
+        ICONS.flag,
+        'Levels',
+        levelsText(),
+        `${totalStars(profile)} of ${LEVELS.length * 3} stars`,
+        play('Play', () => app.showMap(profileId)),
+      ),
       card(
         ICONS.waves,
         'Free Play',
