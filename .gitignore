@@ -3,3 +3,7 @@ dist
 *.local
 .DS_Store
 __pycache__
+
+# Local only: the spec has family details, so it stays out of the public repo.
+SPEC.md
+.original-history.bundle
