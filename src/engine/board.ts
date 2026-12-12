@@ -1,0 +1,135 @@
+import { PIECE_TYPES, type Board, type Piece, type PieceType, type Pos } from './types';
+
+/** One letter per piece, used by parseBoard/boardToString for tests and debugging. */
+export const PIECE_LETTERS: Record<PieceType, string> = {
+  captain: 'C',
+  cow: 'W', // white
+  mono: 'M',
+  bigDino: 'D',
+  ninaDino: 'N',
+  bull: 'B',
+};
+
+const LETTER_TO_PIECE: Record<string, PieceType> = Object.fromEntries(
+  Object.entries(PIECE_LETTERS).map(([type, letter]) => [letter, type as PieceType]),
+);
+
+const BLOCKED_CHAR = '#';
+const EMPTY_CHAR = '.';
+
+export function cloneBoard(board: Board): Board {
+  return {
+    rows: board.rows,
+    cols: board.cols,
+    playable: board.playable.map((row) => [...row]),
+    cells: board.cells.map((row) => row.map((p) => (p ? { ...p } : null))),
+    pieceTypes: [...board.pieceTypes],
+    nextId: board.nextId,
+  };
+}
+
+export function inBounds(board: Board, pos: Pos): boolean {
+  return pos.row >= 0 && pos.row < board.rows && pos.col >= 0 && pos.col < board.cols;
+}
+
+export function isPlayable(board: Board, pos: Pos): boolean {
+  return inBounds(board, pos) && board.playable[pos.row][pos.col];
+}
+
+export function getPiece(board: Board, pos: Pos): Piece | null {
+  return inBounds(board, pos) ? board.cells[pos.row][pos.col] : null;
+}
+
+export function samePos(a: Pos, b: Pos): boolean {
+  return a.row === b.row && a.col === b.col;
+}
+
+/** All playable positions, in row-major order (top-left to bottom-right). */
+export function playablePositions(board: Board): Pos[] {
+  const out: Pos[] = [];
+  for (let row = 0; row < board.rows; row++) {
+    for (let col = 0; col < board.cols; col++) {
+      if (board.playable[row][col]) out.push({ row, col });
+    }
+  }
+  return out;
+}
+
+/** True when every playable cell holds a piece. */
+export function isFull(board: Board): boolean {
+  return playablePositions(board).every((p) => board.cells[p.row][p.col] !== null);
+}
+
+export interface BoardShape {
+  rows: number;
+  cols: number;
+  blocked?: Pos[];
+  pieceTypes?: readonly PieceType[];
+}
+
+/** A board of the given shape with every playable cell empty. */
+export function emptyBoard(shape: BoardShape): Board {
+  const { rows, cols } = shape;
+  if (rows < 1 || cols < 1) throw new Error(`Board must be at least 1×1 (got ${rows}×${cols})`);
+  const playable = Array.from({ length: rows }, () => Array<boolean>(cols).fill(true));
+  for (const p of shape.blocked ?? []) {
+    if (p.row < 0 || p.row >= rows || p.col < 0 || p.col >= cols) {
+      throw new Error(`Blocked cell (${p.row}, ${p.col}) is outside the ${rows}×${cols} board`);
+    }
+    playable[p.row][p.col] = false;
+  }
+  return {
+    rows,
+    cols,
+    playable,
+    cells: Array.from({ length: rows }, () => Array<Piece | null>(cols).fill(null)),
+    pieceTypes: [...(shape.pieceTypes ?? PIECE_TYPES)],
+    nextId: 1,
+  };
+}
+
+/**
+ * Build a board from rows of letters, e.g. `['CWM', 'D#N', 'B.C']`.
+ * Letters are pieces (see PIECE_LETTERS), `#` is blocked, `.` is empty. Spaces are ignored.
+ * Piece ids are assigned 1, 2, 3… in row-major order.
+ */
+export function parseBoard(lines: string[], pieceTypes: readonly PieceType[] = PIECE_TYPES): Board {
+  const grid = lines.map((line) => line.replace(/\s+/g, ''));
+  if (grid.length === 0) throw new Error('parseBoard needs at least one row');
+  const cols = grid[0].length;
+  grid.forEach((row, i) => {
+    if (row.length !== cols) throw new Error(`Row ${i} has ${row.length} cells, expected ${cols}`);
+  });
+
+  const blocked: Pos[] = [];
+  grid.forEach((row, r) =>
+    [...row].forEach((ch, c) => {
+      if (ch === BLOCKED_CHAR) blocked.push({ row: r, col: c });
+    }),
+  );
+  const board = emptyBoard({ rows: grid.length, cols, blocked, pieceTypes });
+
+  grid.forEach((row, r) =>
+    [...row].forEach((ch, c) => {
+      if (ch === BLOCKED_CHAR || ch === EMPTY_CHAR) return;
+      const type = LETTER_TO_PIECE[ch];
+      if (!type) throw new Error(`Unknown piece letter '${ch}' at (${r}, ${c})`);
+      board.cells[r][c] = { id: board.nextId++, type };
+    }),
+  );
+  return board;
+}
+
+/** The inverse of parseBoard: one line per row. */
+export function boardToString(board: Board): string {
+  return board.cells
+    .map((row, r) =>
+      row
+        .map((piece, c) => {
+          if (!board.playable[r][c]) return BLOCKED_CHAR;
+          return piece ? PIECE_LETTERS[piece.type] : EMPTY_CHAR;
+        })
+        .join(''),
+    )
+    .join('\n');
+}
