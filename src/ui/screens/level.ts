@@ -11,7 +11,8 @@ import {
   type LevelDef,
   type LevelRun,
 } from '../../game/level';
-import { getProfile, recordLevel } from '../../game/save';
+import type { Unlock } from '../../game/achievements';
+import { getProfile, recordLevel, recordLevelWinStats, recordMoveStats } from '../../game/save';
 import { getLevel, LEVELS } from '../../levels';
 import { PIECE_NAME, pieceUrl } from '../assets';
 import { h, type Screen } from '../dom';
@@ -83,6 +84,8 @@ export function levelScreen(app: App, profileId: string, levelId: number): Scree
 
   const rng = createRng(Date.now() >>> 0);
   let run = startLevel(level, rng);
+  // New achievement ranks wait until the level is over (never pop up mid-move).
+  const pendingUnlocks: Unlock[] = [];
   let over = false;
   let destroyed = false;
 
@@ -144,6 +147,7 @@ export function levelScreen(app: App, profileId: string, levelId: number): Scree
     controller: {
       moveOptions: () => ({ goalTypes: goalTypesLeft(run) }),
       onSettled: (_state, result) => {
+        pendingUnlocks.push(...app.track(profileId, (save) => recordMoveStats(save, profileId, result)));
         run = applyLevelMove(run, result);
         showGoal();
         if (goalMet(run) || outOfMoves(run)) {
@@ -212,6 +216,7 @@ export function levelScreen(app: App, profileId: string, levelId: number): Scree
         left = Math.max(0, left - round.steps[0].conversions.length);
         movesPill.set(String(left));
         await controller.playExternal(round);
+        pendingUnlocks.push(...app.track(profileId, (save) => recordMoveStats(save, profileId, round)));
         run = { ...run, state: round.state };
       }
       run = { ...run, movesLeft: 0 };
@@ -223,6 +228,7 @@ export function levelScreen(app: App, profileId: string, levelId: number): Scree
     const oldBest = getProfile(app.store.data, profileId)?.levels[levelId]?.best ?? 0;
     const rec = recordLevel(app.store.data, profileId, levelId, stars, score);
     app.store.update(() => rec.save);
+    pendingUnlocks.push(...app.track(profileId, (save) => recordLevelWinStats(save, profileId, stars)));
     showWinCard(stars, score, score > oldBest && oldBest > 0, rec.firstClear);
   };
 
@@ -266,6 +272,7 @@ export function levelScreen(app: App, profileId: string, levelId: number): Scree
       }, 350 + i * 450);
     });
     if (stars === 3) window.setTimeout(() => !destroyed && app.sfx.fanfare(), 350 + 3 * 450);
+    window.setTimeout(() => !destroyed && app.toaster.show(pendingUnlocks), 350 + 3 * 450 + 900);
     card.querySelector<HTMLButtonElement>('.btn-primary, .btn-secondary:last-of-type')?.focus();
   };
 
@@ -293,6 +300,7 @@ export function levelScreen(app: App, profileId: string, levelId: number): Scree
     );
     el.append(card);
     card.querySelector<HTMLButtonElement>('.btn-primary')?.focus();
+    window.setTimeout(() => !destroyed && app.toaster.show(pendingUnlocks), 1200);
   };
 
   const leave = async () => {

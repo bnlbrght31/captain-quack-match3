@@ -11,9 +11,11 @@ import {
   nextLevel,
   parseSave,
   recordLevel,
+  recordLevelWinStats,
   recordMinuteScore,
   saveFreePlay,
   serializeSave,
+  starsLeaderboard,
   TOP_SCORES,
   totalStars,
   updateProfile,
@@ -21,6 +23,7 @@ import {
   validateName,
   type SaveData,
 } from './save';
+import { emptyStats } from './stats';
 
 const NOW = new Date('2026-12-11T20:00:00Z');
 
@@ -204,6 +207,48 @@ describe('level progress', () => {
     const data = JSON.parse(serializeSave(withProfiles('Sam')));
     delete data.profiles[0].levels;
     expect(parseSave(JSON.stringify(data)).profiles[0].levels).toEqual({});
+  });
+});
+
+describe('stars leaderboard', () => {
+  it('ranks kids by total stars, then highest level finished', () => {
+    let save = withProfiles('Sam', 'Ada', 'Bo');
+    save = recordLevel(save, 'id-0', 1, 3, 900).save; // Sam: 3 stars, level 1
+    save = recordLevel(save, 'id-1', 1, 1, 300).save; // Ada: 3 stars, up to level 3
+    save = recordLevel(save, 'id-1', 2, 1, 300).save;
+    save = recordLevel(save, 'id-1', 3, 1, 300).save;
+    const rows = starsLeaderboard(save);
+    expect(rows.map((r) => [r.profile.name, r.rank, r.stars, r.highestLevel])).toEqual([
+      ['Ada', 1, 3, 3],
+      ['Sam', 2, 3, 1],
+      ['Bo', 3, 0, 0],
+    ]);
+  });
+
+  it('gives kids who tie the same rank', () => {
+    let save = withProfiles('Sam', 'Ada');
+    save = recordLevel(save, 'id-0', 1, 2, 900).save;
+    save = recordLevel(save, 'id-1', 1, 2, 500).save;
+    expect(starsLeaderboard(save).map((r) => r.rank)).toEqual([1, 1]);
+  });
+});
+
+describe('achievement stats in the save', () => {
+  it('starts new players at zero', () => {
+    expect(getProfile(withProfiles('Sam'), 'id-0')!.stats).toEqual(emptyStats());
+  });
+
+  it('counts level wins', () => {
+    const save = recordLevelWinStats(withProfiles('Sam'), 'id-0', 3);
+    expect(getProfile(save, 'id-0')!.stats).toMatchObject({ levelWins: 1, starsEarned: 3, threeStarWins: 1 });
+  });
+
+  it('gives players saved before achievements credit for the levels they had won', () => {
+    let save = recordLevel(withProfiles('Sam'), 'id-0', 1, 3, 900).save;
+    save = recordLevel(save, 'id-0', 2, 2, 700).save;
+    const data = JSON.parse(serializeSave(save));
+    delete data.profiles[0].stats;
+    expect(parseSave(JSON.stringify(data)).profiles[0].stats).toMatchObject({ levelWins: 2, starsEarned: 5, threeStarWins: 1 });
   });
 });
 

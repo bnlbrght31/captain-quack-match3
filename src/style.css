@@ -1447,6 +1447,327 @@ body {
   height: 100%;
 }
 
+/* ---- badges (achievements) -------------------------------------------------------------- */
+
+.badge {
+  --ring: #c8d4df;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  padding: 5px;
+  background: var(--ring);
+  box-shadow:
+    0 3px 0 rgba(18, 53, 91, 0.18),
+    inset 0 2px 0 rgba(255, 255, 255, 0.5);
+}
+
+.badge-inner {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #fff;
+}
+
+.badge-inner img,
+.badge-svg svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.badge-glyph {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  background: #eef4fa;
+  color: var(--ink);
+}
+
+.badge-glyph svg {
+  width: 58%;
+  height: 58%;
+}
+
+.glyph-star,
+.glyph-stars3 {
+  color: #ffb000;
+}
+
+.glyph-combo {
+  color: #ff8a1f;
+}
+
+.glyph-cascade,
+.glyph-waves {
+  color: #2f86b3;
+}
+
+.glyph-flag {
+  color: #e5484d;
+}
+
+/* Rank colors: none, Deckhand bronze, Sailor silver, First Mate gold, Captain blue, Admiral purple, then rainbow. */
+.tier-0 {
+  --ring: #c8d4df;
+}
+.tier-1 {
+  --ring: #d9925a;
+}
+.tier-2 {
+  --ring: #b4c0cc;
+}
+.tier-3 {
+  --ring: #ffc21a;
+}
+.tier-4 {
+  --ring: #3e7bea;
+}
+.tier-5 {
+  --ring: #8b5cf6;
+}
+.tier-6 {
+  --ring: #ff5a5a;
+}
+
+.badge.tier-6 {
+  background: conic-gradient(#ff5a5a, #ffa53a, #ffd93a, #6cd45a, #4aa8ff, #a46cff, #ff5a5a);
+}
+
+.badge.tier-0 .badge-inner {
+  filter: grayscale(0.85);
+  opacity: 0.6;
+}
+
+.badges-summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 4px 0 0;
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.badges-summary strong {
+  font-size: 24px;
+  font-weight: 900;
+}
+
+.badge-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 10px;
+}
+
+.badge-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 3px 0 rgba(18, 53, 91, 0.1);
+}
+
+.badge-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.badge-name {
+  font-size: 17px;
+  font-weight: 900;
+  line-height: 1.15;
+}
+
+.badge-rank {
+  align-self: flex-start;
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: var(--ring);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 900;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.18);
+}
+
+.badge-rank.tier-0 {
+  color: var(--ink);
+  text-shadow: none;
+}
+
+.badge-rank.tier-3 {
+  color: var(--ink);
+  text-shadow: none;
+}
+
+.badge-rank.tier-6 {
+  background: linear-gradient(90deg, #ff5a5a, #ffa53a, #6cd45a, #4aa8ff, #a46cff);
+}
+
+.badge-bar {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(18, 53, 91, 0.12);
+  overflow: hidden;
+}
+
+.badge-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #4aa8ff, #26b8a9);
+}
+
+.badge-progress {
+  font-size: 13px;
+  font-weight: 700;
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- unlock toasts ---------------------------------------------------------------------- */
+
+.toasts {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 10px);
+  left: 0;
+  right: 0;
+  z-index: 80;
+  display: flex;
+  justify-content: center;
+  padding: 0 16px;
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 380px;
+  padding: 10px 18px 10px 10px;
+  border: 0;
+  border-radius: 24px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  box-shadow:
+    0 0 0 3px var(--sun),
+    0 14px 30px rgba(18, 53, 91, 0.3);
+  cursor: pointer;
+}
+
+.toast-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.toast-title {
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #e09600;
+}
+
+.toast-name {
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1.15;
+}
+
+.toast-rank {
+  align-self: flex-start;
+  margin-top: 3px;
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: var(--ring);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.toast-rank.tier-3 {
+  color: var(--ink);
+}
+
+.toast-rank.tier-6 {
+  background: linear-gradient(90deg, #ff5a5a, #ffa53a, #6cd45a, #4aa8ff, #a46cff);
+}
+
+/* ---- leaderboard tabs & stars rows ------------------------------------------------------ */
+
+.tabs {
+  display: flex;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.tab {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 48px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 18px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.tab.active {
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(18, 53, 91, 0.15);
+}
+
+.lb-stars-row .lb-level {
+  font-size: 14px;
+  font-weight: 800;
+  opacity: 0.7;
+}
+
+.lb-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.lb-star {
+  display: block;
+  width: 20px;
+  height: 20px;
+  color: #ffc21a;
+}
+
+.lb-star svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sea svg {
     animation: none;

@@ -17,5 +17,9 @@ export const ICONS = {
   lock: svg('<rect x="5" y="11" width="14" height="10" rx="2.5" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
   flag: svg('<path d="M6 21V4"/><path d="M6 4h11l-2.5 4L17 12H6" fill="currentColor"/>'),
   target: svg('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>'),
+  bolt: svg('<path d="M13 2.5L5 13.5h6l-1 8 8-11h-6z" fill="currentColor" stroke-width="1.6"/>'),
+  cascade: svg('<path d="M5 4l7 5 7-5"/><path d="M5 10l7 5 7-5"/><path d="M5 16l7 5 7-5"/>'),
+  stars3: svg('<path d="M12 2.5l1.6 3.4 3.7.5-2.7 2.5.7 3.7L12 10.8l-3.3 1.8.7-3.7-2.7-2.5 3.7-.5z" fill="currentColor" stroke-width="1.2"/><path d="M6 12.5l1.2 2.5 2.7.4-2 1.9.5 2.7L6 18.7 3.6 20l.5-2.7-2-1.9 2.7-.4z" fill="currentColor" stroke-width="1.2"/><path d="M18 12.5l1.2 2.5 2.7.4-2 1.9.5 2.7-2.4-1.3-2.4 1.3.5-2.7-2-1.9 2.7-.4z" fill="currentColor" stroke-width="1.2"/>'),
+  medal: svg('<circle cx="12" cy="14" r="6"/><path d="M8.5 9L6 3h4l2 4 2-4h4l-2.5 6"/>'),
   refresh: svg('<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/>'),
 };

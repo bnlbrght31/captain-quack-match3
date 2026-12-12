@@ -9,7 +9,9 @@ import {
   startClock,
   type Clock,
 } from '../../game/clock';
-import { getProfile, recordMinuteScore, saveFreePlay } from '../../game/save';
+import type { Unlock } from '../../game/achievements';
+import { getProfile, recordMinuteScore, recordMoveStats, saveFreePlay } from '../../game/save';
+import type { PlayedMove } from '../controller';
 import { h, type Screen } from '../dom';
 import { confirmDialog, formatScore } from '../widgets';
 import { gameShell, pill } from './game-shell';
@@ -39,9 +41,14 @@ export function playScreen(app: App, profileId: string, mode: PlayMode): Screen 
   // ---- free play: save after every move, cheer a new best ----
   const startBest = profile.freePlayBest;
   let cheered = false;
-  const onSettled = (s: GameState) => {
-    if (mode !== 'free') return;
-    app.store.update((save) => saveFreePlay(save, profileId, s));
+  // Minute Rush keeps new ranks for the results card; free play shows them between moves.
+  const pendingUnlocks: Unlock[] = [];
+  const onSettled = (s: GameState, result: PlayedMove) => {
+    if (mode !== 'free') {
+      pendingUnlocks.push(...app.track(profileId, (save) => recordMoveStats(save, profileId, result)));
+      return;
+    }
+    app.toaster.show(app.track(profileId, (save) => recordMoveStats(saveFreePlay(save, profileId, s), profileId, result)));
     side.set(formatScore(Math.max(startBest, s.score)));
     if (!cheered && startBest > 0 && s.score > startBest) {
       cheered = true;
@@ -149,6 +156,7 @@ export function playScreen(app: App, profileId: string, mode: PlayMode): Screen 
     );
     el.append(card);
     card.querySelector<HTMLButtonElement>('.btn-primary')?.focus();
+    window.setTimeout(() => !destroyed && app.toaster.show(pendingUnlocks), 1200);
   };
 
   // Pause the clock while the app is in the background (or a dialog is open).

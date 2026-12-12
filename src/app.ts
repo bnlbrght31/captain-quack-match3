@@ -1,10 +1,14 @@
 import { PIECE_TYPES } from './engine';
+import { newUnlocks, type Unlock } from './game/achievements';
+import { getProfile, type SaveData } from './game/save';
 import { requestPersistentStorage, SaveStore } from './game/store';
 import { preloadPieces } from './ui/assets';
 import { Sfx } from './ui/audio';
+import { Toaster } from './ui/badges';
 import { h, type Screen } from './ui/dom';
+import { badgesScreen } from './ui/screens/badges';
 import { homeScreen } from './ui/screens/home';
-import { leaderboardScreen } from './ui/screens/leaderboard';
+import { leaderboardScreen, type LeaderboardTab } from './ui/screens/leaderboard';
 import { levelScreen } from './ui/screens/level';
 import { mapScreen } from './ui/screens/map';
 import { playScreen, type PlayMode } from './ui/screens/play';
@@ -17,6 +21,8 @@ const WAVE = `<svg viewBox="0 0 1200 100" preserveAspectRatio="none" aria-hidden
 export class App {
   readonly store = new SaveStore();
   readonly sfx = new Sfx();
+  /** "New rank!" toasts. Screens decide when it's a calm moment to show them. */
+  readonly toaster = new Toaster(this.sfx);
   private host: HTMLElement;
   private screen: Screen | null = null;
 
@@ -31,6 +37,17 @@ export class App {
     requestPersistentStorage();
     await preloadPieces(PIECE_TYPES);
     this.showProfiles();
+  }
+
+  /**
+   * Save a change for one kid and report any achievement ranks it unlocked. Every change
+   * that can move a counter (moves, level wins, free-play best) goes through here.
+   */
+  track(profileId: string, change: (save: SaveData) => SaveData): Unlock[] {
+    const before = getProfile(this.store.data, profileId);
+    this.store.update(change);
+    const after = getProfile(this.store.data, profileId);
+    return before && after ? newUnlocks(before, after) : [];
   }
 
   private show(screen: Screen): void {
@@ -64,9 +81,13 @@ export class App {
     this.show(levelScreen(this, profileId, levelId));
   }
 
-  /** The Top 10. From a player's home, back goes there; from the start screen, back to players. */
-  showLeaderboard(profileId: string | null): void {
-    this.show(leaderboardScreen(this, profileId));
+  showBadges(profileId: string): void {
+    this.show(badgesScreen(this, profileId));
+  }
+
+  /** The leaderboard. From a player's home, back goes there; from the start screen, back to players. */
+  showLeaderboard(profileId: string | null, tab: LeaderboardTab = 'stars'): void {
+    this.show(leaderboardScreen(this, profileId, tab));
   }
 }
 

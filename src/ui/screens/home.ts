@@ -1,4 +1,5 @@
 import type { App } from '../../app';
+import { totalRanks } from '../../game/achievements';
 import { getProfile, nextLevel, saveFreePlay, totalStars } from '../../game/save';
 import { LEVELS } from '../../levels';
 import { h, type Screen } from '../dom';
@@ -89,7 +90,20 @@ export function homeScreen(app: App, profileId: string): Screen {
         profile.minuteBest ? `Best: ${formatScore(profile.minuteBest)}` : null,
         play('Play', () => app.showPlay(profileId, 'minute')),
       ),
-      card(ICONS.trophy, 'Top 10', 'The best Minute Rush scores', null, play('See the Top 10', () => app.showLeaderboard(profileId), false)),
+      card(
+        ICONS.medal,
+        'Badges',
+        'Ranks from Deckhand to Admiral',
+        `${totalRanks(profile)} ranks so far`,
+        play('See my badges', () => app.showBadges(profileId), false),
+      ),
+      card(
+        ICONS.trophy,
+        'Leaderboard',
+        'Stars and Minute Rush scores',
+        null,
+        play('See the leaderboard', () => app.showLeaderboard(profileId), false),
+      ),
     ),
   );
   return { el };

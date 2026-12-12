@@ -5,9 +5,11 @@ import {
   PIECE_TYPES,
   type Board,
   type GameState,
+  type MoveResult,
   type Piece,
   type PieceType,
 } from '../engine';
+import { addLevelWin, addMove, emptyStats, parseStats, type Stats } from './stats';
 
 export const SAVE_VERSION = 1;
 export const MAX_PROFILES = 5;
@@ -37,6 +39,8 @@ export interface Profile {
   minuteBest: number;
   /** Level id → best stars and score. A level is finished once it has a star. */
   levels: Record<number, LevelProgress>;
+  /** Lifetime counters behind the achievements. */
+  stats: Stats;
 }
 
 export interface MinuteScore {
@@ -97,6 +101,7 @@ export function addProfile(
     freePlayBest: 0,
     minuteBest: 0,
     levels: {},
+    stats: emptyStats(),
   };
   return { save: { ...save, profiles: [...save.profiles, profile] }, profile };
 }
@@ -183,6 +188,44 @@ export function nextLevel(profile: Profile, levelCount: number): number {
   return levelCount;
 }
 
+// ---- lifetime stats (achievements) --------------------------------------------------------
+
+/** Count a played move toward a kid's achievements (any mode). */
+export function recordMoveStats(save: SaveData, id: string, result: Extract<MoveResult, { accepted: true }>): SaveData {
+  return patchProfile(save, id, (p) => ({ ...p, stats: addMove(p.stats, result) }));
+}
+
+/** Count a level win toward a kid's achievements. */
+export function recordLevelWinStats(save: SaveData, id: string, stars: number): SaveData {
+  return patchProfile(save, id, (p) => ({ ...p, stats: addLevelWin(p.stats, stars) }));
+}
+
+// ---- stars leaderboard --------------------------------------------------------------------
+
+export interface StarsRow {
+  profile: Profile;
+  rank: number;
+  stars: number;
+  /** Highest level finished (0 if none yet). */
+  highestLevel: number;
+}
+
+export function highestLevel(profile: Profile): number {
+  return Object.entries(profile.levels).reduce((max, [id, l]) => (l.stars > 0 ? Math.max(max, Number(id)) : max), 0);
+}
+
+/** Every kid ranked by total stars, then highest level finished. Kids who tie share a rank. */
+export function starsLeaderboard(save: SaveData): StarsRow[] {
+  const rows = save.profiles
+    .map((profile) => ({ profile, stars: totalStars(profile), highestLevel: highestLevel(profile), rank: 0 }))
+    .sort((a, b) => b.stars - a.stars || b.highestLevel - a.highestLevel || a.profile.name.localeCompare(b.profile.name));
+  rows.forEach((row, i) => {
+    const prev = rows[i - 1];
+    row.rank = prev && prev.stars === row.stars && prev.highestLevel === row.highestLevel ? prev.rank : i + 1;
+  });
+  return rows;
+}
+
 // ---- Minute Rush ---------------------------------------------------------------------------
 
 /**
@@ -257,6 +300,7 @@ function validProfile(x: unknown): Profile | null {
       freePlay = { board, score: x.freePlay.score, movesMade: x.freePlay.movesMade };
     }
   }
+  const levels = validLevels(x.levels);
   return {
     id: x.id,
     name: cleanName(x.name) || 'Player',
@@ -265,7 +309,19 @@ function validProfile(x: unknown): Profile | null {
     freePlay,
     freePlayBest: isInt(x.freePlayBest) ? x.freePlayBest : 0,
     minuteBest: isInt(x.minuteBest) ? x.minuteBest : 0,
-    levels: validLevels(x.levels),
+    levels,
+    stats: parseStats(x.stats) ?? statsFromLevels(levels),
+  };
+}
+
+/** Players saved before achievements existed start with credit for the levels they'd already won. */
+function statsFromLevels(levels: Record<number, LevelProgress>): Stats {
+  const won = Object.values(levels).filter((l) => l.stars > 0);
+  return {
+    ...emptyStats(),
+    levelWins: won.length,
+    starsEarned: won.reduce((sum, l) => sum + l.stars, 0),
+    threeStarWins: won.filter((l) => l.stars >= 3).length,
   };
 }
 

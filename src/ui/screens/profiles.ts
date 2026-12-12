@@ -52,12 +52,12 @@ export function profilesScreen(app: App): Screen {
       { class: 'screen-body' },
       h('h1', { class: 'screen-title' }, profiles.length ? "Who's playing?" : 'Make a player to start!'),
       h('div', { class: 'profile-grid' }, ...cards),
-      app.store.data.minuteTop.length
+      profiles.length
         ? h(
             'button',
             { class: 'btn btn-secondary btn-wide', type: 'button', onclick: () => app.showLeaderboard(null) },
             h('span', { class: 'btn-icon', html: ICONS.trophy }),
-            'Top 10',
+            'Leaderboard',
           )
         : null,
     ),
