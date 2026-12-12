@@ -2,12 +2,15 @@ import { PIECE_TYPES } from './engine';
 import { newUnlocks, type Unlock } from './game/achievements';
 import { rankReward } from './game/boosters';
 import { getProfile, grantRewards, type SaveData } from './game/save';
-import { deviceId, requestPersistentStorage, SaveStore } from './game/store';
+import { requestPersistentStorage, SaveStore } from './game/store';
+import { SYNC_URL } from './sync/config';
+import { FamilySync, httpApi } from './sync/family-sync';
 import { preloadPieces } from './ui/assets';
 import { Sfx } from './ui/audio';
 import { Toaster } from './ui/badges';
 import { h, type Screen } from './ui/dom';
 import { badgesScreen } from './ui/screens/badges';
+import { grownupsScreen } from './ui/screens/grownups';
 import { homeScreen } from './ui/screens/home';
 import { leaderboardScreen, type LeaderboardTab } from './ui/screens/leaderboard';
 import { levelScreen } from './ui/screens/level';
@@ -23,13 +26,19 @@ export class App {
   readonly store = new SaveStore();
   readonly sfx = new Sfx();
   /** This device's id (per-device tallies such as boosters used). */
-  readonly deviceId = deviceId();
+  readonly deviceId = this.store.data.deviceId;
   /** "New rank!" toasts. Screens decide when it's a calm moment to show them. */
   readonly toaster = new Toaster(this.sfx);
   private host: HTMLElement;
   private screen: Screen | null = null;
   /** A newer version of the game is installed; reload next time we're back at the player picker. */
   updateReady = false;
+  /** Family sync (players and progress shared between linked devices). */
+  readonly sync = new FamilySync(this.store, SYNC_URL ? httpApi(SYNC_URL) : null, undefined, (changed) => {
+    // New players or progress from another device: refresh the player picker if it's showing.
+    if (changed && this.screenName === 'profiles') this.show(profilesScreen(this), 'profiles');
+  });
+  private screenName = '';
 
   constructor(root: HTMLElement) {
     root.replaceChildren(
@@ -42,6 +51,14 @@ export class App {
     requestPersistentStorage();
     await preloadPieces(PIECE_TYPES);
     this.showProfiles();
+    // Sync when the app opens, whenever it comes back to the front, and every minute while open.
+    void this.sync.syncNow();
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') void this.sync.syncNow();
+    });
+    window.setInterval(() => {
+      if (document.visibilityState === 'visible') void this.sync.syncNow();
+    }, 60_000);
   }
 
   /**
@@ -66,9 +83,10 @@ export class App {
     return unlocks;
   }
 
-  private show(screen: Screen): void {
+  private show(screen: Screen, name = ''): void {
     this.screen?.destroy?.();
     this.screen = screen;
+    this.screenName = name;
     this.host.replaceChildren(screen.el);
   }
 
@@ -77,7 +95,11 @@ export class App {
       window.location.reload();
       return;
     }
-    this.show(profilesScreen(this));
+    this.show(profilesScreen(this), 'profiles');
+  }
+
+  showGrownups(): void {
+    this.show(grownupsScreen(this));
   }
 
   /** Make a new player (no id) or edit one. */

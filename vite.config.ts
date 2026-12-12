@@ -52,7 +52,7 @@ export default defineConfig({
   base: './',
   plugins: [serviceWorker()],
   test: {
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'worker/src/**/*.test.ts'],
     environment: 'node',
   },
 });

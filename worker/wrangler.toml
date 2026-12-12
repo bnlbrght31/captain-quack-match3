@@ -1,0 +1,13 @@
+# Plushie Blast sync server. Deploy steps: README.md in this folder.
+name = "plushie-blast-sync"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[[durable_objects.bindings]]
+name = "FAMILY"
+class_name = "FamilyObject"
+
+# The free plan only allows SQLite-backed Durable Objects, declared here.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["FamilyObject"]

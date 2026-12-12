@@ -4,6 +4,7 @@ import { pieceUrl } from '../assets';
 import { h, type Screen } from '../dom';
 import { ICONS } from '../icons';
 import { avatar, iconButton, muteButton } from '../widgets';
+import { holdButton } from './grownups';
 
 /** The start screen: big avatar buttons, one per kid. */
 export function profilesScreen(app: App): Screen {
@@ -60,6 +61,7 @@ export function profilesScreen(app: App): Screen {
             'Leaderboard',
           )
         : null,
+      h('div', { class: 'grownups-entry' }, holdButton('Grown-ups', () => app.showGrownups())),
     ),
   );
   return { el };

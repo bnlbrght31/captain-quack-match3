@@ -789,6 +789,121 @@ body {
   flex: 1 1 auto;
 }
 
+/* ---- grown-ups ---------------------------------------------------------------------------- */
+
+.grownups-entry {
+  display: flex;
+  justify-content: center;
+  margin-top: 28px;
+}
+
+.hold-btn {
+  position: relative;
+  overflow: hidden;
+  padding: 8px 18px;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.5);
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  opacity: 0.8;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.hold-btn > span:last-child {
+  position: relative;
+}
+
+.hold-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--sun);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0s linear;
+}
+
+.hold-btn.holding .hold-fill {
+  transform: scaleX(1);
+}
+
+.hold-btn:not(.holding) .hold-fill {
+  transition-duration: 0s !important;
+}
+
+.grownups {
+  gap: 16px;
+}
+
+.grown-card {
+  padding: 18px;
+  border-radius: 26px;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 4px 0 rgba(18, 53, 91, 0.12);
+}
+
+.grown-card h2 {
+  margin: 0 0 6px;
+  font-size: 24px;
+  font-weight: 900;
+}
+
+.grown-card p {
+  margin: 6px 0;
+  font-size: 17px;
+  line-height: 1.35;
+}
+
+.grown-card .grown-note {
+  font-weight: 800;
+  opacity: 0.8;
+}
+
+.grown-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.grown-buttons .btn {
+  flex: 1 1 auto;
+}
+
+.code-input {
+  margin-top: 6px;
+  font-size: 22px;
+}
+
+.family-code {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 !important;
+}
+
+.family-code span {
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: #fff3b8;
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.same-kid-pair {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 28px;
+  font-weight: 900;
+}
+
 /* ---- profile editor --------------------------------------------------------------------- */
 
 .editor {

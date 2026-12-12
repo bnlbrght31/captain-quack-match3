@@ -31,17 +31,29 @@ export class SaveStore {
   data: SaveData;
 
   constructor(private kv: KeyValue = localKeyValue) {
-    this.data = parseSave(kv.get(KEY));
+    // The device id lives in its own key (never synced); the save carries a copy while loaded.
+    this.data = { ...parseSave(kv.get(KEY)), deviceId: deviceId(kv) };
   }
 
+  private listeners = new Set<() => void>();
+
   update(change: (save: SaveData) => SaveData): SaveData {
+    const before = this.data;
     this.data = change(this.data);
+    if (this.data === before) return this.data;
     this.kv.set(KEY, serializeSave(this.data));
+    for (const fn of this.listeners) fn();
     return this.data;
   }
 
+  /** Called after every saved change (syncing listens). Returns a function that stops it. */
+  onChange(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
   reset(): void {
-    this.update(() => emptySave());
+    this.update(() => ({ ...emptySave(), deviceId: this.data.deviceId }));
   }
 }
 

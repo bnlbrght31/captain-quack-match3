@@ -71,3 +71,31 @@ export function parseStats(x: unknown): Stats | null {
   base.threeStarWins = count(s.threeStarWins);
   return base;
 }
+
+/**
+ * Combine tallies two ways:
+ * - 'sum': different devices' tallies → the kid's total (longest cascade: the best of them)
+ * - 'max': two copies of the SAME device's tally → the newer one (a tally only ever grows)
+ */
+function combine(a: Stats, b: Stats, how: 'sum' | 'max'): Stats {
+  const f = how === 'sum' ? (x: number, y: number) => x + y : Math.max;
+  const out = emptyStats();
+  for (const t of PIECE_TYPES) out.cleared[t] = f(a.cleared[t], b.cleared[t]);
+  for (const k of BOOSTER_KINDS) out.boostersMade[k] = f(a.boostersMade[k], b.boostersMade[k]);
+  out.combos = f(a.combos, b.combos);
+  out.longestCascade = Math.max(a.longestCascade, b.longestCascade);
+  out.levelWins = f(a.levelWins, b.levelWins);
+  out.starsEarned = f(a.starsEarned, b.starsEarned);
+  out.threeStarWins = f(a.threeStarWins, b.threeStarWins);
+  return out;
+}
+
+/** A kid's lifetime stats: every device's tally added up. */
+export function totalStats(tallies: Record<string, Stats>): Stats {
+  return Object.values(tallies).reduce((sum, t) => combine(sum, t, 'sum'), emptyStats());
+}
+
+/** The newer of two copies of one device's tally. */
+export function newerTally(a: Stats, b: Stats): Stats {
+  return combine(a, b, 'max');
+}

@@ -10,10 +10,12 @@ import {
   type PieceType,
 } from '../engine';
 import { giveReward, newSupply, parseSupply, toolCounts, useFromSupply, type BoosterSupply, type Reward, type ToolCounts } from './boosters';
-import { addLevelWin, addMove, emptyStats, parseStats, type Stats } from './stats';
+import { addLevelWin, addMove, emptyStats, parseStats, totalStats, type Stats } from './stats';
 
 export const SAVE_VERSION = 1;
 export const MAX_PROFILES = 5;
+/** Players a save can hold once two devices' players are combined by syncing. */
+export const MAX_SYNCED_PROFILES = 12;
 export const MAX_NAME_LENGTH = 12;
 export const TOP_SCORES = 10;
 
@@ -47,8 +49,12 @@ export interface Profile {
   minuteBest: number;
   /** Level id → best stars and score. A level is finished once it has a star. */
   levels: Record<number, LevelProgress>;
-  /** Lifetime counters behind the achievements. */
+  /** When the name or buddy last changed (the newest change wins when devices sync). */
+  editedAt: string;
+  /** Lifetime counters behind the achievements: every device's tally added up (derived from `tallies`). */
   stats: Stats;
+  /** Each device's own counters for this kid, by device id. */
+  tallies: Record<string, Stats>;
   /** Panel boosters: rewards given and boosters used (see boosters.ts). */
   boosters: BoosterSupply;
 }
@@ -67,11 +73,20 @@ export interface SaveData {
   profiles: Profile[];
   /** Minute Rush top 10, best first. */
   minuteTop: MinuteScore[];
+  /** Deleted players (id → when), so a synced device can't bring them back. */
+  deleted: Record<string, string>;
+  /** Players merged into another (old id → kept id), when two devices had the same kid. */
+  aliases: Record<string, string>;
+  /** This device's id. Local only: never synced (see game/store.ts). */
+  deviceId: string;
 }
 
 export function emptySave(): SaveData {
-  return { version: SAVE_VERSION, profiles: [], minuteTop: [] };
+  return { version: SAVE_VERSION, profiles: [], minuteTop: [], deleted: {}, aliases: {}, deviceId: '' };
 }
+
+/** The tally key for this device's counters. */
+const deviceKey = (save: SaveData) => save.deviceId || 'local';
 
 // ---- profiles ------------------------------------------------------------------------------
 
@@ -107,11 +122,13 @@ export function addProfile(
     name: cleanName(name),
     avatar,
     createdAt: now.toISOString(),
+    editedAt: now.toISOString(),
     freePlay: null,
     freePlayBest: 0,
     minuteBest: 0,
     levels: {},
     stats: emptyStats(),
+    tallies: {},
     boosters: newSupply(),
   };
   return { save: { ...save, profiles: [...save.profiles, profile] }, profile };
@@ -121,6 +138,7 @@ export function updateProfile(
   save: SaveData,
   id: string,
   changes: { name?: string; avatar?: PieceType },
+  now: Date = new Date(),
 ): { save: SaveData } | { error: ProfileError } {
   const profile = getProfile(save, id);
   if (!profile) return { error: 'not-found' };
@@ -132,16 +150,18 @@ export function updateProfile(
     ...profile,
     ...(changes.name !== undefined && { name: cleanName(changes.name) }),
     ...(changes.avatar && { avatar: changes.avatar }),
+    editedAt: now.toISOString(),
   };
   return { save: { ...save, profiles: save.profiles.map((p) => (p.id === id ? updated : p)) } };
 }
 
-/** Remove a profile and its Minute Rush scores. */
-export function deleteProfile(save: SaveData, id: string): SaveData {
+/** Remove a profile and its Minute Rush scores (remembered as deleted, for syncing). */
+export function deleteProfile(save: SaveData, id: string, now: Date = new Date()): SaveData {
   return {
     ...save,
     profiles: save.profiles.filter((p) => p.id !== id),
     minuteTop: save.minuteTop.filter((s) => s.profileId !== id),
+    deleted: { ...save.deleted, [id]: now.toISOString() },
   };
 }
 
@@ -262,12 +282,21 @@ export function spendBooster(save: SaveData, id: string, device: string, tool: k
 
 /** Count a played move toward a kid's achievements (any mode). */
 export function recordMoveStats(save: SaveData, id: string, result: Extract<MoveResult, { accepted: true }>): SaveData {
-  return patchProfile(save, id, (p) => ({ ...p, stats: addMove(p.stats, result) }));
+  return bumpTally(save, id, (t) => addMove(t, result));
 }
 
 /** Count a level win toward a kid's achievements. */
 export function recordLevelWinStats(save: SaveData, id: string, stars: number): SaveData {
-  return patchProfile(save, id, (p) => ({ ...p, stats: addLevelWin(p.stats, stars) }));
+  return bumpTally(save, id, (t) => addLevelWin(t, stars));
+}
+
+/** Change this device's tally for a kid, and the total with it. */
+function bumpTally(save: SaveData, id: string, change: (tally: Stats) => Stats): SaveData {
+  const key = deviceKey(save);
+  return patchProfile(save, id, (p) => {
+    const tallies = { ...p.tallies, [key]: change(p.tallies[key] ?? emptyStats()) };
+    return { ...p, tallies, stats: totalStats(tallies) };
+  });
 }
 
 // ---- stars leaderboard --------------------------------------------------------------------
@@ -371,16 +400,28 @@ function validProfile(x: unknown): Profile | null {
     }
   }
   const levels = validLevels(x.levels);
+  // Saves from before syncing have one total: it becomes a tally of its own, so nothing is lost.
+  const tallies: Record<string, Stats> = {};
+  if (isObj(x.tallies)) {
+    for (const [key, v] of Object.entries(x.tallies)) {
+      const t = parseStats(v);
+      if (t) tallies[key] = t;
+    }
+  } else {
+    tallies[`legacy-${x.id}`] = parseStats(x.stats) ?? statsFromLevels(levels);
+  }
   return {
     id: x.id,
     name: cleanName(x.name) || 'Player',
     avatar: x.avatar,
     createdAt: typeof x.createdAt === 'string' ? x.createdAt : new Date(0).toISOString(),
+    editedAt: typeof x.editedAt === 'string' ? x.editedAt : typeof x.createdAt === 'string' ? x.createdAt : new Date(0).toISOString(),
     freePlay,
     freePlayBest: isInt(x.freePlayBest) ? x.freePlayBest : 0,
     minuteBest: isInt(x.minuteBest) ? x.minuteBest : 0,
     levels,
-    stats: parseStats(x.stats) ?? statsFromLevels(levels),
+    stats: totalStats(tallies),
+    tallies,
     boosters: parseSupply(x.boosters),
   };
 }
@@ -429,13 +470,22 @@ export function parseSave(raw: string | null): SaveData {
   const profiles = (Array.isArray(data.profiles) ? data.profiles : [])
     .map(validProfile)
     .filter((p): p is Profile => p !== null)
-    .slice(0, MAX_PROFILES);
+    .slice(0, MAX_SYNCED_PROFILES);
   const minuteTop = (Array.isArray(data.minuteTop) ? data.minuteTop : [])
     .map(validScore)
     .filter((s): s is MinuteScore => s !== null)
     .sort((a, b) => b.score - a.score)
     .slice(0, TOP_SCORES);
-  return { version: SAVE_VERSION, profiles, minuteTop };
+  const strings = (x: unknown): Record<string, string> =>
+    isObj(x) ? Object.fromEntries(Object.entries(x).filter(([, v]) => typeof v === 'string')) as Record<string, string> : {};
+  return {
+    version: SAVE_VERSION,
+    profiles,
+    minuteTop,
+    deleted: strings(data.deleted),
+    aliases: strings(data.aliases),
+    deviceId: typeof data.deviceId === 'string' ? data.deviceId : '',
+  };
 }
 
 export function serializeSave(save: SaveData): string {

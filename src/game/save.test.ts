@@ -321,7 +321,40 @@ describe('achievement stats in the save', () => {
     save = recordLevel(save, 'id-0', 2, 2, 700).save;
     const data = JSON.parse(serializeSave(save));
     delete data.profiles[0].stats;
+    delete data.profiles[0].tallies;
     expect(parseSave(JSON.stringify(data)).profiles[0].stats).toMatchObject({ levelWins: 2, starsEarned: 5, threeStarWins: 1 });
+  });
+
+  it('turns a pre-sync total into a tally of its own, losing nothing', () => {
+    let save = withProfiles('Sam');
+    save = recordLevelWinStats(save, 'id-0', 3);
+    const data = JSON.parse(serializeSave(save));
+    data.profiles[0].stats = data.profiles[0].tallies.local;
+    delete data.profiles[0].tallies;
+    const p = parseSave(JSON.stringify(data)).profiles[0];
+    expect(Object.keys(p.tallies)).toEqual(['legacy-id-0']);
+    expect(p.stats.levelWins).toBe(1);
+  });
+
+  it('keeps a separate tally per device, adding them up', () => {
+    let save = { ...withProfiles('Sam'), deviceId: 'phone' };
+    save = recordLevelWinStats(save, 'id-0', 3);
+    save = recordLevelWinStats({ ...save, deviceId: 'pad' }, 'id-0', 2);
+    const p = getProfile(save, 'id-0')!;
+    expect(p.tallies.phone.levelWins).toBe(1);
+    expect(p.tallies.pad.starsEarned).toBe(2);
+    expect(p.stats).toMatchObject({ levelWins: 2, starsEarned: 5, threeStarWins: 1 });
+  });
+
+  it('remembers deleted players and when a name changed', () => {
+    let save = withProfiles('Sam', 'Ada');
+    save = deleteProfile(save, 'id-1', NOW);
+    expect(save.deleted).toEqual({ 'id-1': NOW.toISOString() });
+    const later = new Date('2026-12-12T09:00:00Z');
+    const r = updateProfile(save, 'id-0', { name: 'Sammy' }, later);
+    if ('error' in r) throw new Error(r.error);
+    expect(getProfile(r.save, 'id-0')!.editedAt).toBe(later.toISOString());
+    expect(parseSave(serializeSave(r.save))).toEqual(r.save);
   });
 });
 

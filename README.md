@@ -27,6 +27,10 @@ Safari, so players made while trying the game in Safari won't appear in the inst
 - **Minute Rush:** as many points as you can in 60 seconds, with a top 10 for the device.
 - **Boosters:** rocket (4 in a line), helicopter (2×2 square), bomb (T or L) and rainbow
   (5 in a line), plus a combo for every pair.
+- **Family sync:** a grown-up links devices with a four-word family code (Grown-ups on the
+  start screen, press and hold). Players, stars, badges, boosters and the top 10 merge between
+  them; each device keeps its own free-play board. Needs the small server in `worker/` deployed
+  once (see `worker/README.md`).
 - **Players, badges and leaderboard:** up to 5 players, ship-rank badges that never run out,
   and a stars leaderboard.
 
