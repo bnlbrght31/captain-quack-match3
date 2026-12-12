@@ -1,6 +1,6 @@
-# Captain Quack Match-3
+# Plushie Blast
 
-A kid-friendly match-3 puzzle game starring the Captain Quack crew, made as an installable web
+A kid-friendly match-3 puzzle game starring Captain Quack and his plush crew, made as an installable web
 app for iPhone and iPad. No ads, no purchases, no accounts, and it works offline.
 
 **Play:** https://bnlbrght31.github.io/captain-quack-match3/

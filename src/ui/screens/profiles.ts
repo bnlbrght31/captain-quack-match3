@@ -44,7 +44,7 @@ export function profilesScreen(app: App): Screen {
     h(
       'header',
       { class: 'topbar' },
-      h('div', { class: 'logo' }, h('img', { src: pieceUrl('captain'), alt: '' }), h('span', {}, 'Captain Quack')),
+      h('div', { class: 'logo' }, h('img', { src: pieceUrl('captain'), alt: '' }), h('span', {}, 'Plushie Blast')),
       muteButton(app.sfx),
     ),
     h(
