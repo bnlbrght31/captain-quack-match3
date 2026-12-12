@@ -27,6 +27,9 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+        env:
+          # The family sync server's address (see worker/README.md); empty = sync off.
+          VITE_SYNC_URL: ${{ vars.VITE_SYNC_URL }}
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

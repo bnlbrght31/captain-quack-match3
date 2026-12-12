@@ -16,13 +16,15 @@ It runs on Cloudflare's free plan (SQLite-backed Durable Objects; 100,000 reques
    ```
 
    The last line prints the address, for example `https://plushie-blast-sync.<account>.workers.dev`.
-3. In the game's folder, create `.env.production` with that address and push to `main`:
+3. Give that address to the GitHub Pages build as a repo variable (not a committed file, so
+   the account name stays out of this public repo), then rebuild the site:
 
    ```
-   VITE_SYNC_URL=https://plushie-blast-sync.<account>.workers.dev
+   gh variable set VITE_SYNC_URL --body "https://plushie-blast-sync.<account>.workers.dev"
+   gh workflow run deploy.yml
    ```
 
-   The next GitHub Pages build has syncing switched on (Grown-ups → Sync devices).
+   When that run finishes, syncing is switched on (Grown-ups → Sync devices).
 
 ## Try it locally
 
