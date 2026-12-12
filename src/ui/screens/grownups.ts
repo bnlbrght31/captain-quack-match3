@@ -1,6 +1,6 @@
 import type { App } from '../../app';
 import { likelySameKids, mergeKids } from '../../game/merge';
-import type { Profile } from '../../game/save';
+import { groupOf, type Profile } from '../../game/save';
 import type { SyncState } from '../../sync/family-sync';
 import { parseCode, showCode } from '../../sync/words';
 import { h, type Screen } from '../dom';
@@ -248,7 +248,7 @@ export function grownupsScreen(app: App): Screen {
           'p',
           { class: 'grown-note' },
           owner
-            ? 'Kids can type in the crew chat as well as send stickers. Links, emails, phone numbers and rude words are blocked.'
+            ? `${on ? 'Kids can type' : 'Turn on to let kids type'} in the crew chat as well as send stickers. Links, emails, phone numbers and rude words are blocked.`
             : 'The device that made this crew can change this.',
         ),
       ),
@@ -271,6 +271,42 @@ export function grownupsScreen(app: App): Screen {
           )
         : null,
     );
+
+  /** Players on this device who aren't in a crew yet: one tap puts them in this one. */
+  const addToCrew = (code: string): HTMLElement | null => {
+    const free = app.store.data.profiles.filter((p) => !groupOf(p));
+    if (!free.length) return null;
+    return h(
+      'div',
+      { class: 'crew-add' },
+      h('p', { class: 'field-label' }, 'Add from this device:'),
+      h(
+        'div',
+        { class: 'crew-add-list' },
+        ...free.map((p) =>
+          h(
+            'button',
+            {
+              class: 'btn btn-secondary btn-small crew-add-btn',
+              type: 'button',
+              disabled: busy,
+              onclick: async () => {
+                busy = true;
+                render();
+                const r = await groups.join(code, [p]);
+                busy = false;
+                crewMessage =
+                  r === 'ok' ? '' : r === 'full' ? 'That crew is full (12 players).' : r === 'not-found' ? 'That crew has ended.' : "Couldn't reach the server. Try again with the internet on.";
+                render();
+              },
+            },
+            avatar(p.avatar, 28, false),
+            h('span', {}, `Add ${p.name}`),
+          ),
+        ),
+      ),
+    );
+  };
 
   const crewsCard = (): HTMLElement => {
     const card = h('section', { class: 'grown-card' }, h('h2', {}, 'Crews'));
@@ -320,6 +356,7 @@ export function grownupsScreen(app: App): Screen {
               ),
             ),
           ),
+          addToCrew(code),
         ),
       );
     }

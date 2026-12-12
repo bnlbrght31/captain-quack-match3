@@ -115,6 +115,24 @@ describe('Titanic crews', () => {
     expect(await g2.say(code, 'q0', { kind: 'text', text: 'hello' })).toBe('ok');
   });
 
+  it('a player made later on the same device joins the crew that device is already in', async () => {
+    const now = new Date('2026-12-14T15:00:00Z');
+    const api = server(() => now);
+    const phone = device(['Sam'], 'p', 'phone');
+    const g = new Groups(phone.store, api, phone.kv, () => now);
+    const code = (await g.create('Crew', 10, phone.store.data.profiles))!;
+    phone.store.update((s) => {
+      const r = addProfile(s, 'Newbie', 'mono', 'p9', now);
+      if ('error' in r) throw new Error();
+      return r.save;
+    });
+    const newbie = getProfile(phone.store.data, 'p9')!;
+    expect(await g.join(code, [newbie])).toBe('ok');
+    expect(g.view(code)?.members.map((m) => m.name)).toEqual(['Sam', 'Newbie']);
+    expect(g.view(code)?.thisWeek.goal).toBe(20);
+    expect(g.crews().get(code)?.map((p) => p.name)).toEqual(['Sam', 'Newbie']);
+  });
+
   it('a kid can leave; a crew that was ended lets everyone go', async () => {
     const now = new Date('2026-12-14T15:00:00Z');
     const api = server(() => now);

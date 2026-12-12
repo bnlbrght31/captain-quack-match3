@@ -1252,6 +1252,19 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* Grown-ups: add a player from this device to a crew. */
+.crew-add-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.crew-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 /* Grown-ups: the crew's typed-messages switch. */
 .typing-row {
   display: flex;
