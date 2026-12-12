@@ -11,6 +11,8 @@ export interface Stats {
   levelWins: number;
   starsEarned: number;
   threeStarWins: number;
+  /** Special items cleared: crates broken, bubbles popped, sand washed away. */
+  items: { crate: number; bubble: number; sand: number };
 }
 
 export function emptyStats(): Stats {
@@ -22,6 +24,7 @@ export function emptyStats(): Stats {
     levelWins: 0,
     starsEarned: 0,
     threeStarWins: 0,
+    items: { crate: 0, bubble: 0, sand: 0 },
   };
 }
 
@@ -34,8 +37,11 @@ export function addMove(stats: Stats, result: Extract<MoveResult, { accepted: tr
   for (const [t, n] of Object.entries(clearedByType(result)) as [PieceType, number][]) cleared[t] += n;
   const boostersMade = { ...stats.boostersMade };
   for (const step of result.steps) for (const made of step.created) boostersMade[made.piece.booster]++;
+  const items = { ...stats.items };
+  for (const step of result.steps) for (const hit of step.hits ?? []) if (hit.left === 0) items[hit.item]++;
   return {
     ...stats,
+    items,
     cleared,
     boostersMade,
     combos: stats.combos + (result.combo ? 1 : 0),
@@ -69,6 +75,8 @@ export function parseStats(x: unknown): Stats | null {
   base.levelWins = count(s.levelWins);
   base.starsEarned = count(s.starsEarned);
   base.threeStarWins = count(s.threeStarWins);
+  const items = (s.items ?? {}) as Record<string, unknown>;
+  base.items = { crate: count(items.crate), bubble: count(items.bubble), sand: count(items.sand) };
   return base;
 }
 
@@ -87,6 +95,7 @@ function combine(a: Stats, b: Stats, how: 'sum' | 'max'): Stats {
   out.levelWins = f(a.levelWins, b.levelWins);
   out.starsEarned = f(a.starsEarned, b.starsEarned);
   out.threeStarWins = f(a.threeStarWins, b.threeStarWins);
+  out.items = { crate: f(a.items.crate, b.items.crate), bubble: f(a.items.bubble, b.items.bubble), sand: f(a.items.sand, b.items.sand) };
   return out;
 }
 

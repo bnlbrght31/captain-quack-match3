@@ -6,7 +6,8 @@ import type { Profile } from './save';
 export type BadgeIcon =
   | { piece: PieceType }
   | { booster: BoosterKind }
-  | { glyph: 'flag' | 'star' | 'stars3' | 'combo' | 'cascade' | 'waves' | 'iceberg' };
+  | { glyph: 'flag' | 'star' | 'stars3' | 'combo' | 'cascade' | 'waves' | 'iceberg' }
+  | { item: 'crate' | 'bubble' | 'sand' };
 
 export interface AchievementDef {
   id: string;
@@ -102,6 +103,30 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     icon: { glyph: 'waves' },
     thresholds: THRESHOLDS.freePlayHighScore,
     value: (p) => p.freePlayBest,
+  },
+  {
+    id: 'crate-buster',
+    name: 'Crate Buster',
+    counts: 'toy crates broken',
+    icon: { item: 'crate' },
+    thresholds: THRESHOLDS.itemClearer,
+    value: (p) => p.stats.items.crate,
+  },
+  {
+    id: 'bubble-popper',
+    name: 'Bubble Popper',
+    counts: 'soap bubbles popped',
+    icon: { item: 'bubble' },
+    thresholds: THRESHOLDS.itemClearer,
+    value: (p) => p.stats.items.bubble,
+  },
+  {
+    id: 'beach-cleaner',
+    name: 'Beach Cleaner',
+    counts: 'sandy spots washed',
+    icon: { item: 'sand' },
+    thresholds: THRESHOLDS.itemClearer,
+    value: (p) => p.stats.items.sand,
   },
   {
     id: 'iceberg-dodger',

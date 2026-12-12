@@ -1,5 +1,6 @@
 import { mergeUnlocks, type BadgeIcon, type Unlock } from '../game/achievements';
 import { toolSvg } from './tool-art';
+import { itemSvg } from './item-art';
 import { pieceUrl, TILE_TINT } from './assets';
 import type { Sfx } from './audio';
 import { boosterSvg } from './booster-art';
@@ -16,6 +17,8 @@ export function badge(icon: BadgeIcon, tier: number, size: number): HTMLElement 
   let inner: HTMLElement;
   if ('piece' in icon) {
     inner = h('img', { src: pieceUrl(icon.piece), alt: '', draggable: 'false', style: `background:${TILE_TINT[icon.piece]}` });
+  } else if ('item' in icon) {
+    inner = h('span', { class: 'badge-svg', html: itemSvg(icon.item) });
   } else if ('booster' in icon) {
     inner = h('span', { class: 'badge-svg', html: boosterSvg(icon.booster, 'horizontal') });
   } else {

@@ -52,11 +52,11 @@ describe('ranks', () => {
 });
 
 describe('the achievement list', () => {
-  it('has every achievement (6 collectors, 4 makers, 7 others incl. Iceberg Dodger)', () => {
-    expect(ACHIEVEMENTS).toHaveLength(17);
+  it('has every achievement (6 collectors, 4 makers, 3 item badges, 7 others incl. Iceberg Dodger)', () => {
+    expect(ACHIEVEMENTS).toHaveLength(20);
     expect(ACHIEVEMENTS.filter((a) => a.id.startsWith('collect-'))).toHaveLength(6);
     expect(ACHIEVEMENTS.filter((a) => a.id.startsWith('make-'))).toHaveLength(4);
-    expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(17);
+    expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(20);
     expect(ACHIEVEMENTS.some((a) => a.id === 'iceberg-dodger')).toBe(true);
   });
 
@@ -152,5 +152,20 @@ describe('stats', () => {
     expect(s.cleared.mono).toBe(0);
     expect(s.combos).toBe(0);
     expect(s.levelWins).toBe(4);
+  });
+});
+
+describe('item badges', () => {
+  it('counts broken crates, popped bubbles and washed sand', async () => {
+    const { makeMove, parseBoard, createRng } = await import('../engine');
+    const { addMove, emptyStats } = await import('./stats');
+    const board = parseBoard(['W1mM', 'CCDW', 'MNCB', 'DBWN'], undefined, ['....', 's...', '....', '....']);
+    const r = makeMove({ board, score: 0, movesMade: 0 }, { row: 1, col: 2 }, { row: 2, col: 2 }, createRng(1));
+    if (!r.accepted) throw new Error(r.reason);
+    const stats = addMove(emptyStats(), r);
+    expect(stats.items.crate).toBeGreaterThanOrEqual(1);
+    expect(stats.items.bubble).toBeGreaterThanOrEqual(1);
+    expect(stats.items.sand).toBeGreaterThanOrEqual(1);
+    expect(ACHIEVEMENTS.find((a) => a.id === 'crate-buster')?.thresholds).toEqual(THRESHOLDS.itemClearer);
   });
 });
