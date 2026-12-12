@@ -256,6 +256,130 @@ body {
   }
 }
 
+/* ---- boosters -------------------------------------------------------------------------- */
+
+.tile.booster {
+  background: radial-gradient(circle at 50% 40%, #ffffff 0%, #fff6d6 70%, #ffe7a3 100%);
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 210, 31, 0.7),
+    0 0 10px 2px rgba(255, 226, 122, 0.65),
+    0 2px 4px rgba(18, 53, 91, 0.18);
+}
+
+.tile.booster svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.bst-spin {
+  animation: bst-spin 6s linear infinite;
+}
+
+.bst-rotor {
+  animation: bst-rotor 0.35s linear infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.bst-tail {
+  animation: bst-rotor 0.25s linear infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.bst-spark {
+  animation: bst-spark 0.5s ease-in-out infinite alternate;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.bst-flame {
+  animation: bst-flame 0.3s ease-in-out infinite alternate;
+  transform-box: fill-box;
+  transform-origin: right center;
+}
+
+@keyframes bst-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+@keyframes bst-rotor {
+  0%,
+  100% {
+    scale: 1 1;
+  }
+  50% {
+    scale: 0.15 1;
+  }
+}
+
+@keyframes bst-spark {
+  from {
+    scale: 0.8;
+    rotate: 0deg;
+  }
+  to {
+    scale: 1.15;
+    rotate: 25deg;
+  }
+}
+
+@keyframes bst-flame {
+  from {
+    scale: 0.8 1;
+  }
+  to {
+    scale: 1.15 1;
+  }
+}
+
+/* ---- booster effects --------------------------------------------------------------------- */
+
+.board-fx > * {
+  position: absolute;
+  pointer-events: none;
+}
+
+.fx-streak {
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), #fffbe0 15%, #ffffff 50%, #fffbe0 85%, rgba(255, 255, 255, 0));
+  box-shadow: 0 0 calc(var(--cell) * 0.3) calc(var(--cell) * 0.1) rgba(255, 210, 31, 0.8);
+}
+
+.fx-ring {
+  border-radius: 50%;
+  border: calc(var(--cell) * 0.14) solid #fff6c8;
+  box-shadow:
+    0 0 calc(var(--cell) * 0.4) rgba(255, 170, 40, 0.9),
+    inset 0 0 calc(var(--cell) * 0.4) rgba(255, 170, 40, 0.7);
+}
+
+.fx-flash {
+  inset: 0;
+  background: #ffffff;
+}
+
+.fx-beams {
+  left: 0;
+  top: 0;
+  filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.9));
+}
+
+.fx-sprite svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: drop-shadow(0 3px 4px rgba(18, 53, 91, 0.35));
+}
+
+.fx-heli {
+  z-index: 3;
+}
+
 .float-text {
   position: absolute;
   white-space: nowrap;

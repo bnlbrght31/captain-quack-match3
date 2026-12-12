@@ -1,6 +1,4 @@
-import type { Board, PieceType, Pos } from './types';
-
-export type Orientation = 'horizontal' | 'vertical';
+import type { Board, Orientation, PieceType, Pos } from './types';
 
 /** A straight line of 3+ identical pieces. */
 export interface Run {
@@ -9,20 +7,32 @@ export interface Run {
   cells: Pos[];
 }
 
+/** A 2×2 block of identical pieces: top-left, top-right, bottom-left, bottom-right. */
+export interface Square {
+  type: PieceType;
+  cells: Pos[];
+}
+
 /**
- * A match: one or more runs of the same piece that share cells. A plain line is one run;
- * a T or L shape is a horizontal and a vertical run crossing. Milestone 3 reads the runs
- * to decide which booster a match creates.
+ * A match: runs and squares of the same piece that share cells. A plain line is one run;
+ * a T or L shape is a horizontal and a vertical run crossing. The shapes decide which
+ * booster the match makes (see boosters.ts).
  */
 export interface MatchGroup {
   type: PieceType;
   cells: Pos[];
   runs: Run[];
+  squares: Square[];
 }
 
 export const MIN_RUN = 3;
 
-/** Every straight run of 3+ identical pieces. Runs stop at empty or blocked cells. */
+/** The color of the piece at (row, col), or undefined for empty, blocked and booster cells. */
+function colorAt(board: Board, row: number, col: number): PieceType | undefined {
+  return board.cells[row][col]?.type;
+}
+
+/** Every straight run of 3+ identical pieces. Runs stop at empty, blocked and booster cells. */
 export function findRuns(board: Board): Run[] {
   const runs: Run[] = [];
 
@@ -30,18 +40,17 @@ export function findRuns(board: Board): Run[] {
     let start = 0;
     for (let i = 1; i <= length; i++) {
       const prev = cellAt(i - 1);
-      const prevPiece = board.cells[prev.row][prev.col];
+      const prevType = colorAt(board, prev.row, prev.col);
       let continues = false;
-      if (i < length && prevPiece) {
+      if (i < length && prevType) {
         const cur = cellAt(i);
-        const curPiece = board.cells[cur.row][cur.col];
-        continues = curPiece !== null && curPiece.type === prevPiece.type;
+        continues = colorAt(board, cur.row, cur.col) === prevType;
       }
       if (!continues) {
-        if (prevPiece && i - start >= MIN_RUN) {
+        if (prevType && i - start >= MIN_RUN) {
           const cells: Pos[] = [];
           for (let k = start; k < i; k++) cells.push(cellAt(k));
-          runs.push({ type: prevPiece.type, orientation, cells });
+          runs.push({ type: prevType, orientation, cells });
         }
         start = i;
       }
@@ -57,17 +66,49 @@ export function findRuns(board: Board): Run[] {
   return runs;
 }
 
-/** All matches on the board, with crossing runs merged into one group. */
+/** Every 2×2 block of identical pieces (overlapping blocks are all listed). */
+export function findSquares(board: Board): Square[] {
+  const squares: Square[] = [];
+  for (let row = 0; row + 1 < board.rows; row++) {
+    for (let col = 0; col + 1 < board.cols; col++) {
+      const type = colorAt(board, row, col);
+      if (
+        type &&
+        colorAt(board, row, col + 1) === type &&
+        colorAt(board, row + 1, col) === type &&
+        colorAt(board, row + 1, col + 1) === type
+      ) {
+        squares.push({
+          type,
+          cells: [
+            { row, col },
+            { row, col: col + 1 },
+            { row: row + 1, col },
+            { row: row + 1, col: col + 1 },
+          ],
+        });
+      }
+    }
+  }
+  return squares;
+}
+
+/** All matches on the board, with runs and squares that share cells merged into one group. */
 export function findMatches(board: Board): MatchGroup[] {
   const runs = findRuns(board);
-  if (runs.length === 0) return [];
+  const squares = findSquares(board);
+  const shapes: { type: PieceType; cells: Pos[]; run?: Run; square?: Square }[] = [
+    ...runs.map((run) => ({ type: run.type, cells: run.cells, run })),
+    ...squares.map((square) => ({ type: square.type, cells: square.cells, square })),
+  ];
+  if (shapes.length === 0) return [];
 
-  // Union-find over runs: two runs join when they share a cell.
-  const parent = runs.map((_, i) => i);
+  // Union-find over shapes: two shapes join when they share a cell.
+  const parent = shapes.map((_, i) => i);
   const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
   const ownerOfCell = new Map<number, number>();
-  runs.forEach((run, i) => {
-    for (const p of run.cells) {
+  shapes.forEach((shape, i) => {
+    for (const p of shape.cells) {
       const key = p.row * board.cols + p.col;
       const owner = ownerOfCell.get(key);
       if (owner === undefined) ownerOfCell.set(key, i);
@@ -76,20 +117,21 @@ export function findMatches(board: Board): MatchGroup[] {
   });
 
   const groups = new Map<number, MatchGroup>();
-  runs.forEach((run, i) => {
+  shapes.forEach((shape, i) => {
     const root = find(i);
     let group = groups.get(root);
     if (!group) {
-      group = { type: run.type, cells: [], runs: [] };
+      group = { type: shape.type, cells: [], runs: [], squares: [] };
       groups.set(root, group);
     }
-    group.runs.push(run);
+    if (shape.run) group.runs.push(shape.run);
+    if (shape.square) group.squares.push(shape.square);
   });
 
   for (const group of groups.values()) {
     const seen = new Set<number>();
-    for (const run of group.runs) {
-      for (const p of run.cells) {
+    for (const shape of [...group.runs, ...group.squares]) {
+      for (const p of shape.cells) {
         const key = p.row * board.cols + p.col;
         if (!seen.has(key)) {
           seen.add(key);

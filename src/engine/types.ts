@@ -2,11 +2,32 @@
 export const PIECE_TYPES = ['captain', 'cow', 'mono', 'bigDino', 'ninaDino', 'bull'] as const;
 export type PieceType = (typeof PIECE_TYPES)[number];
 
-/** A piece on the board. `id` is stable for the piece's lifetime so the renderer can animate it. */
-export interface Piece {
+/** Boosters, strongest first (the order decides which one a match makes). */
+export const BOOSTER_KINDS = ['rainbow', 'bomb', 'rocket', 'helicopter'] as const;
+export type BoosterKind = (typeof BOOSTER_KINDS)[number];
+
+export type Orientation = 'horizontal' | 'vertical';
+
+/**
+ * A piece on the board: one of the six characters, or a booster. `id` is stable for the
+ * piece's lifetime so the renderer can animate it.
+ */
+export interface ColorPiece {
   id: number;
   type: PieceType;
+  booster?: undefined;
 }
+
+/** Boosters have no color (Township-style): they never match, they fire. */
+export interface BoosterPiece {
+  id: number;
+  type?: undefined;
+  booster: BoosterKind;
+  /** Rockets only: which way they fly. */
+  orientation?: Orientation;
+}
+
+export type Piece = ColorPiece | BoosterPiece;
 
 /** A board coordinate. Row 0 is the top row; col 0 is the left column. */
 export interface Pos {

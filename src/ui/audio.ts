@@ -181,6 +181,73 @@ export class Sfx {
     vibrato.stop(t + dur + 0.05);
   }
 
+  /** Sparkly chime when a match makes a booster. */
+  boosterMade(): void {
+    const a = this.ready();
+    if (!a) return;
+    const t = a.ctx.currentTime;
+    [880, 1319, 1760].forEach((f, i) => this.tone('sine', f, f, t + i * 0.05, 0.18, 0.14));
+  }
+
+  /** Rocket: a fast whoosh up. */
+  rocket(): void {
+    this.sweep(500, 5000, 0.32, 0.3, 4);
+    const a = this.ready();
+    if (a) this.tone('sawtooth', 220, 880, a.ctx.currentTime, 0.22, 0.05);
+  }
+
+  /** Bomb: a soft, low boom (big = the 5×5 combo). */
+  bomb(big = false): void {
+    const a = this.ready();
+    if (!a) return;
+    const t = a.ctx.currentTime;
+    this.tone('sine', big ? 120 : 160, 38, t, big ? 0.6 : 0.4, big ? 0.7 : 0.55);
+    this.sweep(1800, 200, big ? 0.5 : 0.35, big ? 0.45 : 0.32, 0.7);
+  }
+
+  /** Rainbow: a quick run up a bright scale. */
+  rainbow(): void {
+    const a = this.ready();
+    if (!a) return;
+    const t = a.ctx.currentTime;
+    [523, 587, 659, 784, 880, 1047, 1175, 1319].forEach((f, i) => this.tone('triangle', f, f, t + i * 0.04, 0.14, 0.13));
+  }
+
+  /** Helicopter: a chopping whirr. */
+  helicopter(): void {
+    const a = this.ready();
+    if (!a || !this.noise) return;
+    const { ctx, out } = a;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = true;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 900;
+    const chop = ctx.createGain();
+    chop.gain.value = 0;
+    const lfo = ctx.createOscillator();
+    lfo.type = 'square';
+    lfo.frequency.value = 18;
+    const depth = ctx.createGain();
+    depth.gain.value = 0.5;
+    lfo.connect(depth).connect(chop.gain);
+    src.connect(lp).connect(chop).connect(this.env(ctx, out, t, 0.5, 0.05, 0.45));
+    src.start(t);
+    lfo.start(t);
+    src.stop(t + 0.55);
+    lfo.stop(t + 0.55);
+  }
+
+  /** Pieces turning into boosters during a rainbow combo. */
+  convert(): void {
+    const a = this.ready();
+    if (!a) return;
+    const t = a.ctx.currentTime;
+    for (let i = 0; i < 6; i++) this.tone('sine', 1200 + i * 150, 1500 + i * 150, t + i * 0.045, 0.07, 0.08);
+  }
+
   /** Happy little arpeggio and a quack for a big combo. */
   combo(): void {
     const a = this.ready();

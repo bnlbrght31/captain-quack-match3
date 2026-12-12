@@ -1,4 +1,14 @@
-import { findHint, makeMove, type GameState, type Pos, type Rng } from '../engine';
+import {
+  findHint,
+  makeMove,
+  tapBooster,
+  type CascadeStep,
+  type FireEvent,
+  type GameState,
+  type MoveResult,
+  type Pos,
+  type Rng,
+} from '../engine';
 import type { Sfx } from './audio';
 import type { BoardView } from './board-view';
 import { cellAt, neighbor, swipeDirection, tapCell } from './gesture';
@@ -79,9 +89,11 @@ export class GameController {
     const drag = this.drag;
     this.drag = null;
     if (!drag || drag.swiped || e.pointerId !== drag.pointerId || this.busy) return;
-    const result = tapCell(this.selected, drag.start, this.view.hasPiece(drag.start));
+    const pos = drag.start;
+    const result = tapCell(this.selected, pos, this.view.hasPiece(pos), this.view.isBooster(pos));
     this.setSelected(result.selected);
     if (result.swap) void this.trySwap(result.swap.a, result.swap.b);
+    else if (result.fire) void this.tryFire(result.fire);
     else if (result.selected) this.sfx.select();
   };
 
@@ -100,11 +112,21 @@ export class GameController {
 
   // ---- playing a move ------------------------------------------------------------------
 
-  async trySwap(a: Pos, b: Pos): Promise<void> {
+  /** Run one move from start to finish, with input locked until the board settles. */
+  private async run(move: () => Promise<void>): Promise<void> {
     if (this.busy) return;
     this.busy = true;
     this.view.showHint(null);
     try {
+      await move();
+    } finally {
+      this.busy = false;
+      this.restartHintTimer();
+    }
+  }
+
+  trySwap(a: Pos, b: Pos): Promise<void> {
+    return this.run(async () => {
       const result = makeMove(this.state, a, b, this.rng);
       if (!result.accepted) {
         if (result.reason === 'no-match') {
@@ -116,45 +138,100 @@ export class GameController {
         }
         return;
       }
-
       this.sfx.swap();
       await this.view.swap(a, b);
       this.view.sync(result.swapped);
+      await this.play(result);
+    });
+  }
 
-      let shown = this.state.score;
-      let comboShown = false;
-      for (const step of result.steps) {
-        this.sfx.pop(step.step);
-        this.view.floatText(
-          step.cleared.map((c) => c.pos),
-          step.multiplier > 1 ? `+${step.points} ×${step.multiplier}` : `+${step.points}`,
-        );
-        if (step.step >= BIG_COMBO_STEP && !comboShown) {
-          comboShown = true;
-          this.sfx.combo();
-          this.hud.banner('Combo!');
-        }
-        await this.view.clear(step.cleared);
-        shown += step.points;
-        this.hud.setScore(shown);
-        await this.view.drop(step.falls, step.spawns);
-        this.sfx.land();
-        this.view.sync(step.board);
-      }
+  tryFire(pos: Pos): Promise<void> {
+    return this.run(async () => {
+      const result = tapBooster(this.state, pos, this.rng);
+      if (result.accepted) await this.play(result);
+    });
+  }
 
-      if (result.shuffle) {
-        this.hud.banner('Shuffling!');
-        this.sfx.shuffle();
-        await new Promise((r) => window.setTimeout(r, 450));
-        await this.view.shuffle(result.shuffle);
-      }
-
-      this.state = result.state;
-      this.view.sync(this.state.board);
-      this.hud.setScore(this.state.score);
-    } finally {
-      this.busy = false;
-      this.restartHintTimer();
+  private async play(result: Extract<MoveResult, { accepted: true }>): Promise<void> {
+    let shown = this.state.score;
+    let bannerShown = false;
+    if (result.combo) {
+      bannerShown = true;
+      this.hud.banner('Combo!');
+      this.sfx.combo();
     }
+    for (const step of result.steps) {
+      if (!bannerShown && step.step >= BIG_COMBO_STEP) {
+        bannerShown = true;
+        this.sfx.combo();
+        this.hud.banner('Combo!');
+      }
+      await this.playStep(step);
+      shown += step.points;
+      this.hud.setScore(shown);
+      await this.view.drop(step.falls, step.spawns);
+      this.sfx.land();
+      this.view.sync(step.board);
+    }
+
+    if (result.shuffle) {
+      this.hud.banner('Shuffling!');
+      this.sfx.shuffle();
+      await new Promise((r) => window.setTimeout(r, 450));
+      await this.view.shuffle(result.shuffle);
+    }
+
+    this.state = result.state;
+    this.view.sync(this.state.board);
+    this.hud.setScore(this.state.score);
+  }
+
+  private async playStep(step: CascadeStep): Promise<void> {
+    const label = step.multiplier > 1 ? `+${step.points} ×${step.multiplier}` : `+${step.points}`;
+
+    if (step.fires.length > 0) {
+      if (step.conversions.length > 0) {
+        this.sfx.convert();
+        await this.view.convert(step.conversions);
+      }
+      for (const wave of step.fires) {
+        this.playFireSounds(wave);
+        await this.view.fireWave(wave);
+      }
+      this.view.floatText(step.cleared.map((c) => c.pos), label);
+      return;
+    }
+
+    // Matches: pieces that make a booster gather into its cell; the rest pop.
+    this.sfx.pop(step.step);
+    this.view.floatText(step.cleared.map((c) => c.pos), label);
+    const gather = new Map<number, Pos>();
+    for (const made of step.created) {
+      for (const c of step.cleared) {
+        if (made.from.some((f) => f.row === c.pos.row && f.col === c.pos.col)) gather.set(c.piece.id, made.pos);
+      }
+    }
+    await this.view.clear(step.cleared, gather);
+    if (step.created.length > 0) {
+      this.sfx.boosterMade();
+      await this.view.addBoosters(step.created);
+    }
+  }
+
+  private playFireSounds(wave: FireEvent[]): void {
+    const kinds = new Set(wave.map((e) => e.kind));
+    if (kinds.has('rocket') || kinds.has('cross') || kinds.has('bigCross')) this.sfx.rocket();
+    if (kinds.has('bomb') || kinds.has('bigBomb') || kinds.has('board')) {
+      this.sfx.bomb(kinds.has('bigBomb') || kinds.has('board'));
+      this.view.dinoGrin();
+    } else if (wave.some((e) => e.carried === 'bomb')) {
+      // A helicopter's bomb goes off when it lands.
+      window.setTimeout(() => {
+        this.sfx.bomb();
+        this.view.dinoGrin();
+      }, 480);
+    }
+    if (kinds.has('rainbow') || kinds.has('board')) this.sfx.rainbow();
+    if (kinds.has('helicopter')) this.sfx.helicopter();
   }
 }

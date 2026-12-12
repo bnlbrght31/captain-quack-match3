@@ -1,0 +1,250 @@
+import { cloneBoard, isPlayable, playablePositions } from './board';
+import { pick, type Rng } from './rng';
+import type { Board, BoosterPiece, Orientation, Piece, PieceType, Pos } from './types';
+
+/** What a firing booster (or booster combo) does. */
+export type FireKind =
+  | 'rocket' // one row or column
+  | 'bomb' // 3×3
+  | 'bigBomb' // 5×5 (bomb + bomb)
+  | 'rainbow' // every piece of one type
+  | 'helicopter' // flies to one piece (optionally carrying a bomb or rocket)
+  | 'cross' // one row and one column (rocket + rocket)
+  | 'bigCross' // three rows and three columns (rocket + bomb)
+  | 'board'; // everything (rainbow + rainbow)
+
+/** A booster about to fire. */
+export interface Activation {
+  kind: FireKind;
+  origin: Pos;
+  orientation?: Orientation;
+  /** Helicopter combos: the booster it carries to its target. */
+  carried?: 'bomb' | 'rocket';
+  /** Rainbow: the type to clear. Null or missing means the most common type at that moment. */
+  colorType?: PieceType | null;
+}
+
+export interface ClearedPiece {
+  piece: Piece;
+  pos: Pos;
+}
+
+/** One booster firing, for the renderer: what it covered and what it removed. */
+export interface FireEvent {
+  kind: FireKind;
+  origin: Pos;
+  orientation?: Orientation;
+  carried?: 'bomb' | 'rocket';
+  colorType?: PieceType;
+  /** Helicopter: where it flew. Missing if there was nothing left to fly to. */
+  target?: Pos;
+  /** Every cell the effect covers (blocked cells left out). */
+  area: Pos[];
+  /** Pieces this event removed, not counting ones an earlier event already got. */
+  cleared: ClearedPiece[];
+}
+
+export interface BlastOptions {
+  /** Piece types the level goal needs. Helicopters fly to these first. */
+  goalTypes?: readonly PieceType[];
+}
+
+export interface BlastResult {
+  /** The board with every cleared cell emptied (gravity hasn't run yet). */
+  board: Board;
+  /** Wave 0 is the initial firing; wave n holds boosters caught by wave n-1. */
+  waves: FireEvent[][];
+  cleared: ClearedPiece[];
+}
+
+/** The activation for a booster piece that fires by itself (tapped, swapped or caught). */
+export function activationFor(piece: BoosterPiece, origin: Pos, colorType: PieceType | null = null): Activation {
+  switch (piece.booster) {
+    case 'rocket':
+      return { kind: 'rocket', origin, orientation: piece.orientation ?? 'horizontal' };
+    case 'bomb':
+      return { kind: 'bomb', origin };
+    case 'rainbow':
+      return { kind: 'rainbow', origin, colorType };
+    case 'helicopter':
+      return { kind: 'helicopter', origin };
+  }
+}
+
+/** The most common color on the board (ties go to the board's piece order). */
+export function mostCommonType(board: Board, skip?: (pos: Pos) => boolean): PieceType | null {
+  const counts = new Map<PieceType, number>();
+  for (const pos of playablePositions(board)) {
+    const t = board.cells[pos.row][pos.col]?.type;
+    if (t && !skip?.(pos)) counts.set(t, (counts.get(t) ?? 0) + 1);
+  }
+  let best: PieceType | null = null;
+  let bestCount = 0;
+  for (const t of board.pieceTypes) {
+    const n = counts.get(t) ?? 0;
+    if (n > bestCount) {
+      best = t;
+      bestCount = n;
+    }
+  }
+  return best;
+}
+
+const key = (p: Pos, cols: number) => p.row * cols + p.col;
+
+function square(board: Board, center: Pos, radius: number): Pos[] {
+  const out: Pos[] = [];
+  for (let row = center.row - radius; row <= center.row + radius; row++) {
+    for (let col = center.col - radius; col <= center.col + radius; col++) {
+      if (isPlayable(board, { row, col })) out.push({ row, col });
+    }
+  }
+  return out;
+}
+
+function line(board: Board, through: Pos, orientation: Orientation): Pos[] {
+  const out: Pos[] = [];
+  if (orientation === 'horizontal') {
+    for (let col = 0; col < board.cols; col++) if (board.playable[through.row][col]) out.push({ row: through.row, col });
+  } else {
+    for (let row = 0; row < board.rows; row++) if (board.playable[row][through.col]) out.push({ row, col: through.col });
+  }
+  return out;
+}
+
+function uniqueCells(cells: Pos[], cols: number): Pos[] {
+  const seen = new Set<number>();
+  return cells.filter((p) => {
+    const k = key(p, cols);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+/**
+ * Fire boosters and everything they set off. `consumed` cells hold the boosters that are
+ * firing (or being used up by a combo): they're removed up front and never fire again.
+ */
+export function runBlast(
+  board: Board,
+  initial: Activation[],
+  consumed: Pos[],
+  rng: Rng,
+  options: BlastOptions = {},
+): BlastResult {
+  const work = cloneBoard(board);
+  const removed = new Set<number>();
+  const cleared: ClearedPiece[] = [];
+
+  const remove = (pos: Pos): ClearedPiece | null => {
+    const piece = work.cells[pos.row][pos.col];
+    if (!piece || removed.has(key(pos, work.cols))) return null;
+    removed.add(key(pos, work.cols));
+    work.cells[pos.row][pos.col] = null;
+    const c = { piece, pos: { ...pos } };
+    cleared.push(c);
+    return c;
+  };
+
+  const consumedCleared = new Map<number, ClearedPiece>();
+  for (const pos of consumed) {
+    const c = remove(pos);
+    if (c) consumedCleared.set(key(pos, work.cols), c);
+  }
+
+  // Helicopter targets: color pieces still standing, goal pieces first, never two at once.
+  const reserved = new Set<number>();
+  const pickTarget = (): Pos | undefined => {
+    const standing = playablePositions(work).filter(
+      (p) => work.cells[p.row][p.col]?.type && !reserved.has(key(p, work.cols)),
+    );
+    const goals = options.goalTypes;
+    const wanted = goals ? standing.filter((p) => goals.includes(work.cells[p.row][p.col]!.type!)) : [];
+    const pool = wanted.length > 0 ? wanted : standing;
+    if (pool.length === 0) return undefined;
+    const target = pick(rng, pool);
+    reserved.add(key(target, work.cols));
+    return target;
+  };
+
+  const areaFor = (act: Activation): { area: Pos[]; target?: Pos; colorType?: PieceType } => {
+    switch (act.kind) {
+      case 'rocket':
+        return { area: line(work, act.origin, act.orientation ?? 'horizontal') };
+      case 'bomb':
+        return { area: square(work, act.origin, 1) };
+      case 'bigBomb':
+        return { area: square(work, act.origin, 2) };
+      case 'cross':
+        return { area: uniqueCells([...line(work, act.origin, 'horizontal'), ...line(work, act.origin, 'vertical')], work.cols) };
+      case 'bigCross': {
+        const cells: Pos[] = [];
+        for (let d = -1; d <= 1; d++) {
+          const p = { row: act.origin.row + d, col: act.origin.col + d };
+          if (p.row >= 0 && p.row < work.rows) cells.push(...line(work, { row: p.row, col: 0 }, 'horizontal'));
+          if (p.col >= 0 && p.col < work.cols) cells.push(...line(work, { row: 0, col: p.col }, 'vertical'));
+        }
+        return { area: uniqueCells(cells, work.cols) };
+      }
+      case 'board':
+        return { area: playablePositions(work) };
+      case 'rainbow': {
+        const colorType = act.colorType ?? mostCommonType(work) ?? undefined;
+        const area = colorType
+          ? playablePositions(work).filter((p) => work.cells[p.row][p.col]?.type === colorType)
+          : [];
+        return { area, colorType };
+      }
+      case 'helicopter': {
+        const target = pickTarget();
+        if (!target) return { area: [] };
+        if (act.carried === 'bomb') return { area: square(work, target, 1), target };
+        if (act.carried === 'rocket') return { area: line(work, target, act.orientation ?? 'horizontal'), target };
+        return { area: [target], target };
+      }
+    }
+  };
+
+  const waves: FireEvent[][] = [];
+  let queue = initial;
+  while (queue.length > 0) {
+    const wave: FireEvent[] = [];
+    const next: Activation[] = [];
+    // Work out every area in this wave before clearing anything, so boosters in the same
+    // wave don't steal each other's pieces (helicopters still get different targets).
+    const planned = queue.map((act) => ({ act, ...areaFor(act) }));
+    for (const { act, area, target, colorType } of planned) {
+      const eventCleared: ClearedPiece[] = [];
+      const own = consumedCleared.get(key(act.origin, work.cols));
+      if (own) {
+        eventCleared.push(own); // the booster itself goes with its own blast
+        consumedCleared.delete(key(act.origin, work.cols));
+      }
+      for (const pos of area) {
+        const c = remove(pos);
+        if (!c) continue;
+        eventCleared.push(c);
+        if (c.piece.booster) next.push(activationFor(c.piece, pos));
+      }
+      wave.push({
+        kind: act.kind,
+        origin: act.origin,
+        ...(act.orientation && { orientation: act.orientation }),
+        ...(act.carried && { carried: act.carried }),
+        ...(colorType && { colorType }),
+        ...(target && { target }),
+        area,
+        cleared: eventCleared,
+      });
+    }
+    waves.push(wave);
+    queue = next;
+  }
+
+  // Anything consumed but not tied to a firing origin (e.g. the second booster of a combo)
+  // still counts as cleared; attach it to the first event so the renderer pops it.
+  if (consumedCleared.size > 0 && waves[0]?.[0]) waves[0][0].cleared.push(...consumedCleared.values());
+
+  return { board: work, waves, cleared };
+}

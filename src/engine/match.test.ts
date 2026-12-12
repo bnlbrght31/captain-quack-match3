@@ -70,8 +70,33 @@ describe('findMatches', () => {
     expect(findMatches(parseBoard(['CCWCC']))).toEqual([]);
   });
 
-  it('does not count a lone 2×2 square as a match (milestone 1 rule: lines of 3+)', () => {
-    expect(findMatches(parseBoard(['CC', 'CC']))).toEqual([]);
+  it('counts a 2×2 square as a match (it makes a helicopter)', () => {
+    const groups = findMatches(parseBoard(['CCW', 'CCM']));
+    expect(groups).toHaveLength(1);
+    expect(groups[0].cells).toEqual([at(0, 0), at(0, 1), at(1, 0), at(1, 1)]);
+    expect(groups[0].runs).toEqual([]);
+    expect(groups[0].squares).toHaveLength(1);
+  });
+
+  it('merges a square with a line it touches', () => {
+    // C C . / C C C : the square and the bottom row share two cells.
+    const groups = findMatches(parseBoard(['CCW', 'CCC']));
+    expect(groups).toHaveLength(1);
+    expect(groups[0].cells).toHaveLength(5);
+    expect(groups[0].runs).toHaveLength(1);
+    expect(groups[0].squares).toHaveLength(1);
+  });
+
+  it('merges overlapping squares (a 2×3 block) into one group', () => {
+    const groups = findMatches(parseBoard(['CCC', 'CCC']));
+    expect(groups).toHaveLength(1);
+    expect(groups[0].cells).toHaveLength(6);
+    expect(groups[0].squares).toHaveLength(2);
+  });
+
+  it('never matches boosters, even three in a row', () => {
+    expect(findMatches(parseBoard(['@@@', 'CWM']))).toEqual([]);
+    expect(findMatches(parseBoard(['C@CC']))).toEqual([]);
   });
 
   it('finds a run that ends at the board edge', () => {

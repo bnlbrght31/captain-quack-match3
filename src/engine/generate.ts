@@ -18,7 +18,7 @@ function typeAt(board: Board, row: number, col: number): PieceType | undefined {
 
 /**
  * Fill every empty cell, top-left to bottom-right, avoiding any type that would complete
- * three in a row with the two cells to its left or the two cells above it.
+ * three in a row (with the two cells to its left or above it) or a 2×2 square.
  */
 function fillAvoidingMatches(board: Board, rng: Rng): Board {
   const next = cloneBoard(board);
@@ -29,6 +29,7 @@ function fillAvoidingMatches(board: Board, rng: Rng): Board {
     const banned = new Set<PieceType>();
     if (left && left === typeAt(next, row, col - 2)) banned.add(left);
     if (above && above === typeAt(next, row - 2, col)) banned.add(above);
+    if (left && left === above && left === typeAt(next, row - 1, col - 1)) banned.add(left); // 2×2
     const allowed = next.pieceTypes.filter((t) => !banned.has(t));
     const type = pick(rng, allowed.length > 0 ? allowed : next.pieceTypes);
     next.cells[row][col] = { id: next.nextId++, type };

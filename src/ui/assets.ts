@@ -1,6 +1,7 @@
 import type { PieceType } from '../engine';
 
-export type Frame = 'idle' | 'happy' | 'blink';
+/** Character frames. 'grin' exists for Big Dino only (bombs). */
+export type Frame = 'idle' | 'happy' | 'blink' | 'grin';
 
 /**
  * Tile tints: six clearly different hues (yellow, sky blue, lavender, green, rose, amber) so
@@ -43,7 +44,7 @@ export function pieceUrl(type: PieceType, frame: Frame = 'idle'): string {
 export function preloadPieces(types: readonly PieceType[]): Promise<void> {
   const frames: Frame[] = ['idle', 'happy', 'blink'];
   const loads = types.flatMap((type) =>
-    frames.map(
+    [...frames, ...(type === 'bigDino' ? (['grin'] as Frame[]) : [])].map(
       (frame) =>
         new Promise<void>((resolve) => {
           const img = new Image();

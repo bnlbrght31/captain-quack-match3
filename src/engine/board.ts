@@ -1,4 +1,13 @@
-import { PIECE_TYPES, type Board, type Piece, type PieceType, type Pos } from './types';
+import {
+  PIECE_TYPES,
+  type Board,
+  type BoosterKind,
+  type BoosterPiece,
+  type Orientation,
+  type Piece,
+  type PieceType,
+  type Pos,
+} from './types';
 
 /** One letter per piece, used by parseBoard/boardToString for tests and debugging. */
 export const PIECE_LETTERS: Record<PieceType, string> = {
@@ -14,6 +23,24 @@ const LETTER_TO_PIECE: Record<string, PieceType> = Object.fromEntries(
   Object.entries(PIECE_LETTERS).map(([type, letter]) => [letter, type as PieceType]),
 );
 
+/** Booster symbols for parseBoard/boardToString. */
+const BOOSTER_CHARS: Record<string, { booster: BoosterKind; orientation?: Orientation }> = {
+  '*': { booster: 'rainbow' },
+  '@': { booster: 'bomb' },
+  '-': { booster: 'rocket', orientation: 'horizontal' },
+  '|': { booster: 'rocket', orientation: 'vertical' },
+  '^': { booster: 'helicopter' },
+};
+
+function boosterChar(p: BoosterPiece): string {
+  if (p.booster === 'rocket') return p.orientation === 'vertical' ? '|' : '-';
+  return { rainbow: '*', bomb: '@', helicopter: '^' }[p.booster];
+}
+
+export function isBooster(p: Piece | null | undefined): p is BoosterPiece {
+  return !!p && p.booster !== undefined;
+}
+
 const BLOCKED_CHAR = '#';
 const EMPTY_CHAR = '.';
 
@@ -22,7 +49,7 @@ export function cloneBoard(board: Board): Board {
     rows: board.rows,
     cols: board.cols,
     playable: board.playable.map((row) => [...row]),
-    cells: board.cells.map((row) => row.map((p) => (p ? { ...p } : null))),
+    cells: board.cells.map((row) => row.map((p): Piece | null => (p ? { ...p } : null))),
     pieceTypes: [...board.pieceTypes],
     nextId: board.nextId,
   };
@@ -91,6 +118,7 @@ export function emptyBoard(shape: BoardShape): Board {
 /**
  * Build a board from rows of letters, e.g. `['CWM', 'D#N', 'B.C']`.
  * Letters are pieces (see PIECE_LETTERS), `#` is blocked, `.` is empty. Spaces are ignored.
+ * Boosters: `*` rainbow, `@` bomb, `-` horizontal rocket, `|` vertical rocket, `^` helicopter.
  * Piece ids are assigned 1, 2, 3… in row-major order.
  */
 export function parseBoard(lines: string[], pieceTypes: readonly PieceType[] = PIECE_TYPES): Board {
@@ -112,6 +140,11 @@ export function parseBoard(lines: string[], pieceTypes: readonly PieceType[] = P
   grid.forEach((row, r) =>
     [...row].forEach((ch, c) => {
       if (ch === BLOCKED_CHAR || ch === EMPTY_CHAR) return;
+      const booster = BOOSTER_CHARS[ch];
+      if (booster) {
+        board.cells[r][c] = { id: board.nextId++, ...booster };
+        return;
+      }
       const type = LETTER_TO_PIECE[ch];
       if (!type) throw new Error(`Unknown piece letter '${ch}' at (${r}, ${c})`);
       board.cells[r][c] = { id: board.nextId++, type };
@@ -127,7 +160,8 @@ export function boardToString(board: Board): string {
       row
         .map((piece, c) => {
           if (!board.playable[r][c]) return BLOCKED_CHAR;
-          return piece ? PIECE_LETTERS[piece.type] : EMPTY_CHAR;
+          if (!piece) return EMPTY_CHAR;
+          return piece.booster ? boosterChar(piece) : PIECE_LETTERS[piece.type];
         })
         .join(''),
     )

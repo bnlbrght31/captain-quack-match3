@@ -1,4 +1,4 @@
-import { cloneBoard, getPiece, samePos } from './board';
+import { cloneBoard, getPiece, isBooster, playablePositions, samePos } from './board';
 import { findMatches } from './match';
 import { pick, type Rng } from './rng';
 import type { Board, Pos, Swap } from './types';
@@ -18,10 +18,16 @@ export function swapPieces(board: Board, a: Pos, b: Pos): Board {
 
 export type SwapRejection = 'not-adjacent' | 'no-piece' | 'no-match';
 
-/** Why a swap isn't allowed, or null if it is (adjacent, two pieces, and it makes a match). */
+/**
+ * Why a swap isn't allowed, or null if it is: adjacent, two pieces, and it either makes a
+ * match or moves a booster (swapping a booster always fires it).
+ */
 export function checkSwap(board: Board, a: Pos, b: Pos): SwapRejection | null {
   if (!areAdjacent(a, b)) return 'not-adjacent';
-  if (!getPiece(board, a) || !getPiece(board, b)) return 'no-piece';
+  const pa = getPiece(board, a);
+  const pb = getPiece(board, b);
+  if (!pa || !pb) return 'no-piece';
+  if (pa.booster || pb.booster) return null;
   const swapped = swapPieces(board, a, b);
   const makesMatch = findMatches(swapped).some((g) =>
     g.cells.some((p) => samePos(p, a) || samePos(p, b)),
@@ -53,7 +59,9 @@ export function findValidMoves(board: Board): Swap[] {
   return moves;
 }
 
+/** True if the player can do anything: a booster can always be tapped, or a swap makes a match. */
 export function hasValidMove(board: Board): boolean {
+  if (playablePositions(board).some((p) => isBooster(board.cells[p.row][p.col]))) return true;
   for (const s of candidateSwaps(board)) {
     if (isValidSwap(board, s.a, s.b)) return true;
   }

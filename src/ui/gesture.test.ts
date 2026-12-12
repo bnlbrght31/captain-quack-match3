@@ -45,24 +45,42 @@ describe('cellAt', () => {
 });
 
 describe('tapCell (tap one piece, then a neighbor)', () => {
+  const none = { selected: null, swap: null, fire: null };
+
   it('picks up the first piece tapped', () => {
-    expect(tapCell(null, at(2, 2), true)).toEqual({ selected: at(2, 2), swap: null });
+    expect(tapCell(null, at(2, 2), true)).toEqual({ ...none, selected: at(2, 2) });
   });
 
   it('swaps with a neighbor on the second tap', () => {
-    expect(tapCell(at(2, 2), at(2, 3), true)).toEqual({ selected: null, swap: { a: at(2, 2), b: at(2, 3) } });
+    expect(tapCell(at(2, 2), at(2, 3), true)).toEqual({ ...none, swap: { a: at(2, 2), b: at(2, 3) } });
   });
 
   it('puts the piece down when tapped again', () => {
-    expect(tapCell(at(2, 2), at(2, 2), true)).toEqual({ selected: null, swap: null });
+    expect(tapCell(at(2, 2), at(2, 2), true)).toEqual(none);
   });
 
   it('switches to a piece that is not a neighbor', () => {
-    expect(tapCell(at(2, 2), at(5, 5), true)).toEqual({ selected: at(5, 5), swap: null });
-    expect(tapCell(at(2, 2), at(3, 3), true)).toEqual({ selected: at(3, 3), swap: null }); // diagonal
+    expect(tapCell(at(2, 2), at(5, 5), true)).toEqual({ ...none, selected: at(5, 5) });
+    expect(tapCell(at(2, 2), at(3, 3), true)).toEqual({ ...none, selected: at(3, 3) }); // diagonal
   });
 
   it('drops the selection when an empty or blocked cell is tapped', () => {
-    expect(tapCell(at(2, 2), at(2, 3), false)).toEqual({ selected: null, swap: null });
+    expect(tapCell(at(2, 2), at(2, 3), false)).toEqual(none);
+  });
+});
+
+describe('tapCell with boosters', () => {
+  const none = { selected: null, swap: null, fire: null };
+
+  it('fires a booster with one tap', () => {
+    expect(tapCell(null, at(4, 4), true, true)).toEqual({ ...none, fire: at(4, 4) });
+  });
+
+  it("swaps instead when it's the neighbor of the piece you picked up", () => {
+    expect(tapCell(at(4, 3), at(4, 4), true, true)).toEqual({ ...none, swap: { a: at(4, 3), b: at(4, 4) } });
+  });
+
+  it('fires a far-away booster and drops the selection', () => {
+    expect(tapCell(at(0, 0), at(4, 4), true, true)).toEqual({ ...none, fire: at(4, 4) });
   });
 });

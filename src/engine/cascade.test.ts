@@ -78,10 +78,17 @@ describe('resolveCascades', () => {
   it('raises the multiplier every step, and stops at the safety limit', () => {
     // With a single piece type every refill matches again, so this would never settle.
     const board = parseBoard(['CCC', 'CCC', 'CCC'], ['captain']);
-    const result = resolveCascades(board, createRng(1), 5);
+    const result = resolveCascades(board, createRng(1), { maxSteps: 5 });
     expect(result.hitStepLimit).toBe(true);
     expect(result.steps.map((s) => s.multiplier)).toEqual([1, 2, 3, 4, 5]);
-    expect(result.steps.map((s) => s.points)).toEqual([1, 2, 3, 4, 5].map((m) => 9 * PTS * m));
+    for (const s of result.steps) expect(s.points).toBe(s.cleared.length * PTS * s.multiplier);
+  });
+
+  it('can start counting from a later step (after a booster blast used step 1)', () => {
+    const result = resolveCascades(parseBoard(CASCADE), createRng(1), { startStep: 2 });
+    expect(result.steps[0].step).toBe(2);
+    expect(result.steps[0].multiplier).toBe(2);
+    expect(result.steps[0].points).toBe(3 * PTS * 2);
   });
 
   it('does not change the input board', () => {

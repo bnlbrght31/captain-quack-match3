@@ -1,6 +1,26 @@
 // Shared helpers for engine unit tests.
-import { playablePositions } from './board';
+import { parseBoard, playablePositions } from './board';
+import { findMatches } from './match';
 import type { Board, Pos } from './types';
+
+/**
+ * A rows×cols board with no matches (letter = (col + 2·row) mod 6), with some cells
+ * overridden, e.g. `{ '3,3': '-', '3,4': '@' }`. Throws if an override makes a match.
+ */
+export function patternBoard(rows: number, cols: number, overrides: Record<string, string> = {}): Board {
+  const letters = 'CWMDNB';
+  const lines = Array.from({ length: rows }, (_, r) =>
+    Array.from({ length: cols }, (_, c) => overrides[`${r},${c}`] ?? letters[(c + 2 * r) % 6]).join(''),
+  );
+  const board = parseBoard(lines);
+  if (findMatches(board).length > 0) throw new Error(`patternBoard has a match:\n${lines.join('\n')}`);
+  return board;
+}
+
+/** Sort cells top-left to bottom-right, for order-free comparisons. */
+export function sorted(cells: Pos[]): Pos[] {
+  return [...cells].sort((a, b) => a.row - b.row || a.col - b.col);
+}
 
 export const at = (row: number, col: number): Pos => ({ row, col });
 

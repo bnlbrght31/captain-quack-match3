@@ -33,16 +33,20 @@ export function cellAt(x: number, y: number, cell: number, rows: number, cols: n
 export interface TapResult {
   selected: Pos | null;
   swap: Swap | null;
+  /** A booster to fire where it stands. */
+  fire: Pos | null;
 }
 
 /**
  * Tap-tap swapping: tap a piece to pick it up, then tap a neighbor to swap.
  * Tapping it again puts it down; tapping a piece further away picks that one up instead.
+ * Tapping a booster fires it, unless it's the neighbor of the piece you picked up (then they swap).
  */
-export function tapCell(selected: Pos | null, tapped: Pos, hasPiece: boolean): TapResult {
-  if (!hasPiece) return { selected: null, swap: null };
-  if (!selected) return { selected: tapped, swap: null };
-  if (selected.row === tapped.row && selected.col === tapped.col) return { selected: null, swap: null };
-  if (areAdjacent(selected, tapped)) return { selected: null, swap: { a: selected, b: tapped } };
-  return { selected: tapped, swap: null };
+export function tapCell(selected: Pos | null, tapped: Pos, hasPiece: boolean, isBooster = false): TapResult {
+  const none = { selected: null, swap: null, fire: null };
+  if (!hasPiece) return none;
+  if (selected && selected.row === tapped.row && selected.col === tapped.col) return none;
+  if (selected && areAdjacent(selected, tapped)) return { ...none, swap: { a: selected, b: tapped } };
+  if (isBooster) return { ...none, fire: tapped };
+  return { ...none, selected: tapped };
 }
