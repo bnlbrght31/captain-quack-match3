@@ -5,11 +5,14 @@ const CACHE = `cq-${VERSION}`;
 const FILES = __FILES__;
 
 // Install: download the whole game into a fresh cache, then take over straight away.
+// cache: 'reload' skips the browser's HTTP cache. GitHub Pages lets browsers keep a file for 10
+// minutes, so without it a quick second deploy stored the previous index.html next to the new
+// script; that page asked for a script that no longer exists and opened as a blank screen.
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(FILES))
+      .then((cache) => cache.addAll(FILES.map((file) => new Request(file, { cache: 'reload' }))))
       .then(() => self.skipWaiting()),
   );
 });
