@@ -329,6 +329,7 @@ export class GameController {
         await this.view.fireWave(wave);
       }
       this.view.floatText(step.cleared.map((c) => c.pos), label);
+      await this.playHits(step);
       return;
     }
 
@@ -346,6 +347,17 @@ export class GameController {
       this.sfx.boosterMade();
       await this.view.addBoosters(step.created);
     }
+    await this.playHits(step);
+  }
+
+  /** Crates knocked, bubbles popped, sand washed: each with its own sound. */
+  private async playHits(step: CascadeStep): Promise<void> {
+    const hits = step.hits ?? [];
+    if (hits.length === 0) return;
+    if (hits.some((h) => h.item === 'crate')) this.sfx.knock(hits.some((h) => h.item === 'crate' && h.left === 0));
+    if (hits.some((h) => h.item === 'bubble')) this.sfx.bubble();
+    if (hits.some((h) => h.item === 'sand')) this.sfx.splash();
+    await this.view.hitItems(hits);
   }
 
   private playFireSounds(wave: FireEvent[]): void {

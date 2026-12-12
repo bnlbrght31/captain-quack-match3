@@ -1,9 +1,9 @@
-import { runBlast, type Activation, type BlastOptions, type ClearedPiece, type FireEvent } from './blast';
+import { hitItem, runBlast, washSand, type Activation, type BlastOptions, type ClearedPiece, type FireEvent, type ItemHit } from './blast';
 import { cloneBoard } from './board';
 import { boosterCell, boosterForGroup } from './boosters';
 import type { Conversion } from './combos';
 import { cascadeMultiplier, ENGINE_CONFIG, pointsForClear } from './config';
-import { applyGravity, refill, type Fall, type Spawn } from './gravity';
+import { dropAndRefill, type Fall, type Spawn } from './gravity';
 import { findMatches, type MatchGroup } from './match';
 import type { Rng } from './rng';
 import type { Board, BoosterPiece, Pos } from './types';
@@ -28,6 +28,8 @@ export interface CascadeStep {
   conversions: Conversion[];
   fires: FireEvent[][];
   cleared: ClearedPiece[];
+  /** Items hit this step: crate layers knocked off, bubbles popped, sand washed away. */
+  hits: ItemHit[];
   points: number;
   falls: Fall[];
   spawns: Spawn[];
@@ -64,13 +66,31 @@ export function clearCells(board: Board, cells: Pos[]): { board: Board; cleared:
   return { board: next, cleared };
 }
 
-/** Clear matches, leaving a booster behind for every match bigger than 3. */
+/**
+ * Clear matches, leaving a booster behind for every match bigger than 3. Each match also
+ * washes the sand under it and hits every crate or bubble next to it (once per step).
+ */
 export function clearMatches(
   board: Board,
   matches: MatchGroup[],
   preferred: Pos[] = [],
-): { board: Board; cleared: ClearedPiece[]; created: CreatedBooster[] } {
+): { board: Board; cleared: ClearedPiece[]; created: CreatedBooster[]; hits: ItemHit[] } {
   const { board: next, cleared } = clearCells(board, matches.flatMap((m) => m.cells));
+  const hits: ItemHit[] = [];
+  for (const c of cleared) washSand(next, c.pos, hits);
+  const hitCells = new Set<number>();
+  for (const c of cleared) {
+    for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+      const r = c.pos.row + dr;
+      const col = c.pos.col + dc;
+      if (r < 0 || r >= next.rows || col < 0 || col >= next.cols || hitCells.has(r * next.cols + col)) continue;
+      const p = next.cells[r][col];
+      if (p && (p.crate !== undefined || p.bubble)) {
+        hitCells.add(r * next.cols + col);
+        hitItem(next, { row: r, col }, hits);
+      }
+    }
+  }
   const created: CreatedBooster[] = [];
   for (const group of matches) {
     const spec = boosterForGroup(group);
@@ -80,7 +100,7 @@ export function clearMatches(
     next.cells[pos.row][pos.col] = piece;
     created.push({ piece, pos: { ...pos }, from: group.cells });
   }
-  return { board: next, cleared, created };
+  return { board: next, cleared, created, hits };
 }
 
 /**
@@ -100,10 +120,9 @@ export function resolveCascades(board: Board, rng: Rng, options: CascadeOptions 
     if (steps.length >= maxSteps) return { board: current, steps, points, hitStepLimit: true };
 
     const preferred = step === startStep ? (options.swapped ?? []) : [];
-    const { board: afterClear, cleared, created } = clearMatches(current, matches, preferred);
-    const { board: afterFall, falls } = applyGravity(afterClear);
-    const { board: afterRefill, spawns } = refill(afterFall, rng);
-    const stepPoints = pointsForClear(cleared.length, step);
+    const { board: afterClear, cleared, created, hits } = clearMatches(current, matches, preferred);
+    const { board: afterRefill, falls, spawns } = dropAndRefill(afterClear, rng);
+    const stepPoints = pointsForClear(cleared.length + hits.length, step);
 
     steps.push({
       step,
@@ -113,6 +132,7 @@ export function resolveCascades(board: Board, rng: Rng, options: CascadeOptions 
       conversions: [],
       fires: [],
       cleared,
+      hits,
       points: stepPoints,
       falls,
       spawns,
@@ -133,8 +153,7 @@ export function blastStep(
   conversions: Conversion[] = [],
 ): CascadeStep {
   const blast = runBlast(board, activations, consumed, rng, options);
-  const { board: afterFall, falls } = applyGravity(blast.board);
-  const { board: afterRefill, spawns } = refill(afterFall, rng);
+  const { board: afterRefill, falls, spawns } = dropAndRefill(blast.board, rng);
   return {
     step: 1,
     multiplier: cascadeMultiplier(1),
@@ -143,7 +162,8 @@ export function blastStep(
     conversions,
     fires: blast.waves,
     cleared: blast.cleared,
-    points: pointsForClear(blast.cleared.length, 1),
+    hits: blast.hits,
+    points: pointsForClear(blast.cleared.length + blast.hits.length, 1),
     falls,
     spawns,
     board: afterRefill,

@@ -1,5 +1,5 @@
 import { activationFor, type Activation, type BlastOptions } from './blast';
-import { cloneBoard, getPiece, isBooster, isPlayable, playablePositions } from './board';
+import { canMatch, cloneBoard, getPiece, isBooster, isPlayable, playablePositions } from './board';
 import { blastStep, resolveCascades, type CascadeStep } from './cascade';
 import { planCombo, type ComboKind, type Conversion } from './combos';
 import { ENGINE_CONFIG } from './config';
@@ -129,7 +129,7 @@ export function captainsBonus(
 ): Extract<MoveResult, { accepted: true }> | null {
   const spots = shuffleInPlace(
     rng,
-    playablePositions(state.board).filter((p) => state.board.cells[p.row][p.col]?.type),
+    playablePositions(state.board).filter((p) => canMatch(state.board.cells[p.row][p.col])),
   ).slice(0, Math.max(0, rockets));
   if (spots.length === 0) return null;
 
@@ -194,7 +194,7 @@ export function toolNeedsCell(tool: PanelTool): boolean {
  * Unlike the shuffle, matches are allowed: they clear like a cascade afterwards.
  */
 export function fanBoard(board: Board, rng: Rng): Board {
-  const spots = playablePositions(board).filter((p) => board.cells[p.row][p.col]?.type);
+  const spots = playablePositions(board).filter((p) => canMatch(board.cells[p.row][p.col]));
   const pieces = spots.map((p) => board.cells[p.row][p.col]!);
   const kinds = new Set(pieces.map((p) => p.type));
   const next = cloneBoard(board);

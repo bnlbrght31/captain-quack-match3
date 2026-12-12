@@ -41,6 +41,22 @@ export function isBooster(p: Piece | null | undefined): p is BoosterPiece {
   return !!p && p.booster !== undefined;
 }
 
+/** Crates and bubbled pieces stay put: they never fall, swap or get shuffled. */
+export function isFixed(p: Piece | null | undefined): boolean {
+  return !!p && (p.crate !== undefined || p.bubble === true);
+}
+
+/** A piece that can match: a character not inside a bubble. */
+export function canMatch(p: Piece | null | undefined): boolean {
+  return !!p && p.type !== undefined && !p.bubble;
+}
+
+/** Whether a board has any items (crates, bubbles, sand). Boards without them keep the classic rules. */
+export function hasItems(board: Board): boolean {
+  if (board.sand?.some((row) => row.some(Boolean))) return true;
+  return board.cells.some((row) => row.some((p) => isFixed(p)));
+}
+
 const BLOCKED_CHAR = '#';
 const EMPTY_CHAR = '.';
 
@@ -52,6 +68,7 @@ export function cloneBoard(board: Board): Board {
     cells: board.cells.map((row) => row.map((p): Piece | null => (p ? { ...p } : null))),
     pieceTypes: [...board.pieceTypes],
     nextId: board.nextId,
+    ...(board.sand && { sand: board.sand.map((row) => [...row]) }),
   };
 }
 
@@ -119,9 +136,11 @@ export function emptyBoard(shape: BoardShape): Board {
  * Build a board from rows of letters, e.g. `['CWM', 'D#N', 'B.C']`.
  * Letters are pieces (see PIECE_LETTERS), `#` is blocked, `.` is empty. Spaces are ignored.
  * Boosters: `*` rainbow, `@` bomb, `-` horizontal rocket, `|` vertical rocket, `^` helicopter.
+ * Items: `1`–`3` a crate with that many layers; a lowercase piece letter is that piece in a bubble.
+ * `sand` (optional): rows of `s` (sand) and `.` (none), same size.
  * Piece ids are assigned 1, 2, 3… in row-major order.
  */
-export function parseBoard(lines: string[], pieceTypes: readonly PieceType[] = PIECE_TYPES): Board {
+export function parseBoard(lines: string[], pieceTypes: readonly PieceType[] = PIECE_TYPES, sand?: string[]): Board {
   const grid = lines.map((line) => line.replace(/\s+/g, ''));
   if (grid.length === 0) throw new Error('parseBoard needs at least one row');
   const cols = grid[0].length;
@@ -145,11 +164,17 @@ export function parseBoard(lines: string[], pieceTypes: readonly PieceType[] = P
         board.cells[r][c] = { id: board.nextId++, ...booster };
         return;
       }
-      const type = LETTER_TO_PIECE[ch];
+      if (ch >= '1' && ch <= '3') {
+        board.cells[r][c] = { id: board.nextId++, crate: Number(ch) };
+        return;
+      }
+      const bubbled = LETTER_TO_PIECE[ch.toUpperCase()] && ch !== ch.toUpperCase();
+      const type = LETTER_TO_PIECE[ch.toUpperCase()];
       if (!type) throw new Error(`Unknown piece letter '${ch}' at (${r}, ${c})`);
-      board.cells[r][c] = { id: board.nextId++, type };
+      board.cells[r][c] = bubbled ? { id: board.nextId++, type, bubble: true } : { id: board.nextId++, type };
     }),
   );
+  if (sand) board.sand = sand.map((row) => [...row.replace(/\s+/g, '')].map((ch) => ch === 's'));
   return board;
 }
 
@@ -161,7 +186,9 @@ export function boardToString(board: Board): string {
         .map((piece, c) => {
           if (!board.playable[r][c]) return BLOCKED_CHAR;
           if (!piece) return EMPTY_CHAR;
-          return piece.booster ? boosterChar(piece) : PIECE_LETTERS[piece.type];
+          if (piece.crate !== undefined) return String(piece.crate);
+          if (piece.booster) return boosterChar(piece);
+          return piece.bubble ? PIECE_LETTERS[piece.type].toLowerCase() : PIECE_LETTERS[piece.type];
         })
         .join(''),
     )

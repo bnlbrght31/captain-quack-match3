@@ -5,6 +5,7 @@ import {
   applyLevelMove,
   goalItems,
   goalMet,
+  goalItemsLeft,
   goalTypesLeft,
   outOfMoves,
   startLevel,
@@ -26,6 +27,7 @@ import {
 } from '../../game/save';
 import { getLevel, LEVELS, seaEnds } from '../../levels';
 import { TOOL_HINT, TOOL_NAME, toolSvg } from '../tool-art';
+import { ITEM_NAME, itemSvg } from '../item-art';
 import { PIECE_NAME, pieceUrl } from '../assets';
 import { h, type Screen } from '../dom';
 import { ICONS } from '../icons';
@@ -68,6 +70,22 @@ function goalPicture(level: LevelDef, run: LevelRun | null): HTMLElement {
       { class: 'goal-picture' },
       h('span', { class: 'goal-big-icon', html: ICONS.target }),
       h('span', { class: 'goal-big-text' }, have === null ? `Score ${formatScore(goal.score)} points` : `${formatScore(have)} of ${formatScore(goal.score)} points`),
+    );
+  }
+  if (goal.type === 'items') {
+    const counts = run ? goalItems(run) : null;
+    return h(
+      'div',
+      { class: 'goal-picture' },
+      ...goal.items.map((item, i) => {
+        const g = counts?.[i];
+        return h(
+          'span',
+          { class: 'goal-big-item', 'aria-label': g ? `${g.have} of ${g.need} ${ITEM_NAME[item]}` : `all the ${ITEM_NAME[item]}` },
+          h('span', { class: 'goal-item-icon big', html: itemSvg(item) }),
+          h('span', { class: 'goal-big-count' }, g ? `${g.have}/${g.need}` : 'all'),
+        );
+      }),
     );
   }
   const items = run ? goalItems(run) : goal.targets.map((t) => ({ piece: t.piece, have: 0, need: t.count }));
@@ -113,7 +131,11 @@ export function levelScreen(app: App, profileId: string, levelId: number): Scree
       return h(
         'span',
         { class: 'goal-item' },
-        g.piece ? avatar(g.piece, 30, false) : h('span', { class: 'goal-icon', html: ICONS.target }),
+        g.piece
+          ? avatar(g.piece, 30, false)
+          : g.item
+            ? h('span', { class: 'goal-item-icon', html: itemSvg(g.item) })
+            : h('span', { class: 'goal-icon', html: ICONS.target }),
         count,
       );
     }),
@@ -226,7 +248,7 @@ export function levelScreen(app: App, profileId: string, levelId: number): Scree
     onHome: () => void leave(),
     onScore: showScore,
     controller: {
-      moveOptions: () => ({ goalTypes: goalTypesLeft(run) }),
+      moveOptions: () => ({ goalTypes: goalTypesLeft(run), goalItems: goalItemsLeft(run) }),
       onToolUse: (tool) => {
         const next = spendBooster(app.store.data, profileId, app.deviceId, tool);
         if (!next) return false;
@@ -264,7 +286,7 @@ export function levelScreen(app: App, profileId: string, levelId: number): Scree
       h('p', { class: 'level-number' }, `Level ${levelId}`),
       h('h2', { class: 'level-name' }, level.name ?? ''),
       starRow(best, 34),
-      h('p', { class: 'level-goal-title' }, level.goal.type === 'collect' ? 'Collect' : 'Goal'),
+      h('p', { class: 'level-goal-title' }, level.goal.type === 'collect' ? 'Collect' : level.goal.type === 'items' ? 'Clear' : 'Goal'),
       goalPicture(level, null),
       h('p', { class: 'level-moves' }, `in ${level.moves} moves`),
       h(

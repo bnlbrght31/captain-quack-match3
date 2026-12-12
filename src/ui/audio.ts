@@ -357,6 +357,30 @@ export class Sfx {
     window.setTimeout(() => this.sweep(1600, 600, 0.4, 0.16, 1), 380);
   }
 
+  /** A wooden knock on a toy crate (`broke`: it bursts open). */
+  knock(broke = false): void {
+    const a = this.ready();
+    if (!a) return;
+    const t = a.ctx.currentTime;
+    this.tone('triangle', 260, 180, t, 0.08, 0.35);
+    this.tone('square', 520, 300, t, 0.04, 0.08);
+    if (broke) this.sweep(1200, 300, 0.25, 0.25, 1.5);
+  }
+
+  /** A bubble pop. */
+  bubble(): void {
+    const a = this.ready();
+    if (!a) return;
+    const t = a.ctx.currentTime;
+    this.tone('sine', 500, 1600, t, 0.06, 0.3);
+    this.tone('sine', 1800, 2400, t + 0.03, 0.04, 0.12);
+  }
+
+  /** A little splash as sand washes away. */
+  splash(): void {
+    this.sweep(3500, 900, 0.3, 0.2, 1.2);
+  }
+
   /** Swish up and down while the board shuffles. */
   shuffle(): void {
     this.sweep(400, 3000, 0.25, 0.2, 3);

@@ -16,18 +16,36 @@ export interface ColorPiece {
   id: number;
   type: PieceType;
   booster?: undefined;
+  crate?: undefined;
+  /** Inside a soap bubble: can't be swapped, matched or moved until a hit pops the bubble. */
+  bubble?: boolean;
 }
 
 /** Boosters have no color (Township-style): they never match, they fire. */
 export interface BoosterPiece {
   id: number;
   type?: undefined;
+  crate?: undefined;
+  bubble?: undefined;
   booster: BoosterKind;
   /** Rockets only: which way they fly. */
   orientation?: Orientation;
 }
 
-export type Piece = ColorPiece | BoosterPiece;
+/** A toy crate filling a cell: never matches, never moves; each hit knocks off one layer. */
+export interface CratePiece {
+  id: number;
+  type?: undefined;
+  booster?: undefined;
+  bubble?: undefined;
+  /** Layers left (1 cardboard, 2 wood, 3 wood with rope). */
+  crate: number;
+}
+
+export type Piece = ColorPiece | BoosterPiece | CratePiece;
+
+/** Items on the board (special-item levels): what a hit can knock, pop or wash. */
+export type ItemKind = 'crate' | 'bubble' | 'sand';
 
 /** A board coordinate. Row 0 is the top row; col 0 is the left column. */
 export interface Pos {
@@ -51,6 +69,8 @@ export interface Board {
   cells: (Piece | null)[][];
   pieceTypes: PieceType[];
   nextId: number;
+  /** Sand under some cells (item levels only): washed away by a match or blast on top. */
+  sand?: boolean[][];
 }
 
 /** Two cells the player is trying to swap. */

@@ -3,12 +3,19 @@ import { createRng, findMatches, hasValidMove, isFull, PIECE_TYPES } from '../en
 import { levelPieceTypes, startLevel } from '../game/level';
 import { getLevel, LEVELS } from './index';
 
-describe('the 30 levels in levels.json', () => {
-  it('has 30 levels numbered 1 to 30', () => {
-    expect(LEVELS).toHaveLength(30);
+describe('the levels in levels.json', () => {
+  it('has 45 levels numbered 1 to 45', () => {
+    expect(LEVELS).toHaveLength(45);
     LEVELS.forEach((l, i) => expect(l.id).toBe(i + 1));
-    expect(getLevel(30)?.id).toBe(30);
-    expect(getLevel(31)).toBeUndefined();
+    expect(getLevel(45)?.id).toBe(45);
+    expect(getLevel(46)).toBeUndefined();
+  });
+
+  it('puts items only in the fourth sea (31–45), each with an items goal it can meet', () => {
+    for (const level of LEVELS) {
+      if (level.id <= 30) expect(level.items).toBeUndefined();
+      else expect(level.goal.type).toBe('items');
+    }
   });
 
   it('deals a fair board for every level, every time', () => {

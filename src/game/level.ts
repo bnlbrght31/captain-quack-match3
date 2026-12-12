@@ -2,23 +2,32 @@
 // plain data, so every rule here is unit-tested.
 import {
   createBoard,
+  createItemBoard,
   PIECE_TYPES,
+  type BoardItems,
   type GameState,
+  type ItemKind,
   type MoveResult,
   type PieceType,
   type Pos,
   type Rng,
 } from '../engine';
 
+export const ITEM_KINDS: readonly ItemKind[] = ['crate', 'bubble', 'sand'];
+
 export type Goal =
   | { type: 'collect'; targets: { piece: PieceType; count: number }[] }
-  | { type: 'score'; score: number };
+  | { type: 'score'; score: number }
+  /** Clear every one of these items on the board (break all the crates, pop all the bubbles…). */
+  | { type: 'items'; items: ItemKind[] };
 
 /**
  * One level as written in levels.json.
  * - `shape`: rows of `.` (playable) and `#` (blocked). Missing = a full 8×8 board.
  * - `pieces`: how many kinds of piece (fewer is easier), or exactly which ones.
  * - `stars`: the scores for the 2nd and 3rd star. Finishing the goal earns the 1st.
+ * - `items` (item levels): rows the same size as the shape, one letter per cell:
+ *   `.` none, `1`–`3` a crate with that many layers, `b` a bubble, `s` sand, `B` a bubble on sand.
  */
 export interface LevelDef {
   id: number;
@@ -28,6 +37,7 @@ export interface LevelDef {
   pieces: number | PieceType[];
   goal: Goal;
   stars: [number, number];
+  items?: string[];
 }
 
 /** A level being played. */
@@ -36,12 +46,33 @@ export interface LevelRun {
   state: GameState;
   movesLeft: number;
   collected: Partial<Record<PieceType, number>>;
+  /** Item levels: how many of each item the board started with, and how many are cleared. */
+  itemsTotal: Record<ItemKind, number>;
+  itemsCleared: Record<ItemKind, number>;
 }
 
 export interface GoalItem {
   piece?: PieceType;
+  item?: ItemKind;
   have: number;
   need: number;
+}
+
+const noItems = (): Record<ItemKind, number> => ({ crate: 0, bubble: 0, sand: 0 });
+
+/** The items a level's grid places. */
+export function levelItems(level: LevelDef): BoardItems | null {
+  if (!level.items) return null;
+  const items: Required<BoardItems> = { crates: [], bubbles: [], sand: [] };
+  level.items.forEach((line, row) =>
+    [...line].forEach((ch, col) => {
+      const pos = { row, col };
+      if (ch >= '1' && ch <= '3') items.crates.push({ pos, layers: Number(ch) });
+      if (ch === 'b' || ch === 'B') items.bubbles.push(pos);
+      if (ch === 's' || ch === 'B') items.sand.push(pos);
+    }),
+  );
+  return items;
 }
 
 export function levelPieceTypes(level: LevelDef): PieceType[] {
@@ -57,8 +88,16 @@ export function levelShape(level: LevelDef): { rows: number; cols: number; block
 
 export function startLevel(level: LevelDef, rng: Rng): LevelRun {
   const { rows, cols, blocked } = levelShape(level);
-  const board = createBoard(rng, { rows, cols, blocked, pieceTypes: levelPieceTypes(level) });
-  return { level, state: { board, score: 0, movesMade: 0 }, movesLeft: level.moves, collected: {} };
+  const items = levelItems(level);
+  const options = { rows, cols, blocked, pieceTypes: levelPieceTypes(level) };
+  const board = items ? createItemBoard(rng, options, items) : createBoard(rng, options);
+  const itemsTotal = noItems();
+  if (items) {
+    itemsTotal.crate = items.crates?.length ?? 0;
+    itemsTotal.bubble = items.bubbles?.length ?? 0;
+    itemsTotal.sand = items.sand?.length ?? 0;
+  }
+  return { level, state: { board, score: 0, movesMade: 0 }, movesLeft: level.moves, collected: {}, itemsTotal, itemsCleared: noItems() };
 }
 
 /** Every character piece a move removed, by type (rainbow-converted pieces count as theirs). */
@@ -83,13 +122,20 @@ export function applyLevelMove(run: LevelRun, result: Extract<MoveResult, { acce
   for (const [t, n] of Object.entries(clearedByType(result)) as [PieceType, number][]) {
     collected[t] = (collected[t] ?? 0) + n;
   }
+  const itemsCleared = { ...run.itemsCleared };
+  for (const step of result.steps) {
+    for (const hit of step.hits ?? []) if (hit.left === 0) itemsCleared[hit.item] += 1; // a crate counts once it breaks
+  }
   const usedMove = result.state.movesMade > run.state.movesMade;
-  return { ...run, state: result.state, movesLeft: Math.max(0, run.movesLeft - (usedMove ? 1 : 0)), collected };
+  return { ...run, state: result.state, movesLeft: Math.max(0, run.movesLeft - (usedMove ? 1 : 0)), collected, itemsCleared };
 }
 
 export function goalItems(run: LevelRun): GoalItem[] {
   const goal = run.level.goal;
   if (goal.type === 'score') return [{ have: Math.min(run.state.score, goal.score), need: goal.score }];
+  if (goal.type === 'items') {
+    return goal.items.map((item) => ({ item, have: Math.min(run.itemsCleared[item], run.itemsTotal[item]), need: run.itemsTotal[item] }));
+  }
   return goal.targets.map((t) => ({ piece: t.piece, have: Math.min(run.collected[t.piece] ?? 0, t.count), need: t.count }));
 }
 
@@ -106,6 +152,12 @@ export function outOfMoves(run: LevelRun): boolean {
 export function goalTypesLeft(run: LevelRun): PieceType[] {
   if (run.level.goal.type !== 'collect') return [];
   return run.level.goal.targets.filter((t) => (run.collected[t.piece] ?? 0) < t.count).map((t) => t.piece);
+}
+
+/** Items the goal still needs cleared (helicopters fly to these first). */
+export function goalItemsLeft(run: LevelRun): ItemKind[] {
+  if (run.level.goal.type !== 'items') return [];
+  return run.level.goal.items.filter((i) => run.itemsCleared[i] < run.itemsTotal[i]);
 }
 
 /** 0 stars without the goal; 1 for the goal, plus one for each star score reached. */
@@ -147,8 +199,31 @@ export function parseLevels(data: unknown): LevelDef[] {
       fail('pieces must be a number or a list of at least 3 piece names');
     }
     const goal = l.goal as Record<string, unknown> | undefined;
-    if (!goal || (goal.type !== 'collect' && goal.type !== 'score')) fail('goal.type must be "collect" or "score"');
+    if (!goal || (goal.type !== 'collect' && goal.type !== 'score' && goal.type !== 'items')) fail('goal.type must be "collect", "score" or "items"');
     const level = l as unknown as LevelDef;
+    if (l.items !== undefined) {
+      const { rows, cols } = levelShape(level);
+      const grid = l.items;
+      if (!Array.isArray(grid) || grid.length !== rows || !grid.every((r) => typeof r === 'string' && r.length === cols && /^[.123bsB]+$/.test(r))) {
+        fail('items must be rows the size of the shape, using . 1 2 3 b s B');
+      }
+      (grid as string[]).forEach((r, row) =>
+        [...r].forEach((ch, col) => {
+          if (ch !== '.' && level.shape && level.shape[row][col] === '#') fail(`items: (${row}, ${col}) is a blocked cell`);
+        }),
+      );
+    }
+    if (goal!.type === 'items') {
+      const kinds = goal!.items;
+      if (!Array.isArray(kinds) || kinds.length === 0 || !kinds.every((k) => (ITEM_KINDS as readonly unknown[]).includes(k))) {
+        fail('an items goal needs a list of crate, bubble or sand');
+      }
+      const placed = levelItems(level);
+      for (const k of kinds as ItemKind[]) {
+        const n = k === 'crate' ? placed?.crates?.length : k === 'bubble' ? placed?.bubbles?.length : placed?.sand?.length;
+        if (!n) fail(`the goal needs ${k} but the board has none`);
+      }
+    }
     if (goal!.type === 'collect') {
       const targets = goal!.targets;
       if (!Array.isArray(targets) || targets.length === 0) fail('a collect goal needs targets');
@@ -157,7 +232,7 @@ export function parseLevels(data: unknown): LevelDef[] {
         if (!levelPieceTypes(level).includes(t.piece as PieceType)) fail(`goal piece "${String(t.piece)}" isn't on this board`);
         if (!Number.isInteger(t.count) || (t.count as number) < 1) fail('target counts must be positive whole numbers');
       }
-    } else if (!Number.isInteger(goal!.score) || (goal!.score as number) < 1) {
+    } else if (goal!.type === 'score' && (!Number.isInteger(goal!.score) || (goal!.score as number) < 1)) {
       fail('a score goal needs a positive score');
     }
     const stars = l.stars;

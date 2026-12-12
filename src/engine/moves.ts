@@ -1,4 +1,4 @@
-import { cloneBoard, getPiece, isBooster, playablePositions, samePos } from './board';
+import { cloneBoard, getPiece, isBooster, isFixed, playablePositions, samePos } from './board';
 import { findMatches } from './match';
 import { pick, type Rng } from './rng';
 import type { Board, Pos, Swap } from './types';
@@ -16,7 +16,7 @@ export function swapPieces(board: Board, a: Pos, b: Pos): Board {
   return next;
 }
 
-export type SwapRejection = 'not-adjacent' | 'no-piece' | 'no-match';
+export type SwapRejection = 'not-adjacent' | 'no-piece' | 'no-match' | 'fixed';
 
 /**
  * Why a swap isn't allowed, or null if it is: adjacent, two pieces, and it either makes a
@@ -27,6 +27,7 @@ export function checkSwap(board: Board, a: Pos, b: Pos): SwapRejection | null {
   const pa = getPiece(board, a);
   const pb = getPiece(board, b);
   if (!pa || !pb) return 'no-piece';
+  if (isFixed(pa) || isFixed(pb)) return 'fixed';
   if (pa.booster || pb.booster) return null;
   const swapped = swapPieces(board, a, b);
   const makesMatch = findMatches(swapped).some((g) =>

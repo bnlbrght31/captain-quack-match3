@@ -1,6 +1,6 @@
 import { cloneBoard, isPlayable, playablePositions } from './board';
 import { pick, type Rng } from './rng';
-import type { Board, BoosterPiece, Orientation, Piece, PieceType, Pos } from './types';
+import type { Board, BoosterPiece, ItemKind, Orientation, Piece, PieceType, Pos } from './types';
 
 /** What a firing booster (or booster combo) does. */
 export type FireKind =
@@ -51,11 +51,51 @@ export interface FireEvent {
 export interface BlastOptions {
   /** Piece types the level goal needs. Helicopters fly to these first. */
   goalTypes?: readonly PieceType[];
+  /** Items the level goal still needs cleared. Helicopters fly to these first too. */
+  goalItems?: readonly ItemKind[];
+}
+
+/** One hit on an item: a crate loses a layer (`left` = layers left), a bubble pops, sand washes away. */
+export interface ItemHit {
+  pos: Pos;
+  item: ItemKind;
+  left: number;
+}
+
+/** Wash the sand under a cell (if any), recording the hit. */
+export function washSand(board: Board, pos: Pos, hits: ItemHit[]): void {
+  if (board.sand?.[pos.row]?.[pos.col]) {
+    board.sand[pos.row][pos.col] = false;
+    hits.push({ pos: { ...pos }, item: 'sand', left: 0 });
+  }
+}
+
+/**
+ * Hit whatever item is in a cell. Returns true if the cell held an item (crate or bubble),
+ * in which case nothing is cleared there by this hit.
+ */
+export function hitItem(board: Board, pos: Pos, hits: ItemHit[]): boolean {
+  const piece = board.cells[pos.row][pos.col];
+  if (!piece) return false;
+  if (piece.crate !== undefined) {
+    const left = piece.crate - 1;
+    board.cells[pos.row][pos.col] = left > 0 ? { ...piece, crate: left } : null;
+    hits.push({ pos: { ...pos }, item: 'crate', left });
+    return true;
+  }
+  if (piece.bubble) {
+    board.cells[pos.row][pos.col] = { id: piece.id, type: piece.type };
+    hits.push({ pos: { ...pos }, item: 'bubble', left: 0 });
+    return true;
+  }
+  return false;
 }
 
 export interface BlastResult {
   /** The board with every cleared cell emptied (gravity hasn't run yet). */
   board: Board;
+  /** Items hit (crate layers, bubbles, sand). */
+  hits: ItemHit[];
   /** Wave 0 is the initial firing; wave n holds boosters caught by wave n-1. */
   waves: FireEvent[][];
   cleared: ClearedPiece[];
@@ -150,12 +190,16 @@ export function runBlast(
   const work = cloneBoard(board);
   const removed = new Set<number>();
   const cleared: ClearedPiece[] = [];
+  const hits: ItemHit[] = [];
 
+  // Each cell is hit at most once per blast: a crate loses one layer, a bubble pops.
   const remove = (pos: Pos): ClearedPiece | null => {
     const piece = work.cells[pos.row][pos.col];
     if (!piece || removed.has(key(pos, work.cols))) return null;
     removed.add(key(pos, work.cols));
+    if (hitItem(work, pos, hits)) return null;
     work.cells[pos.row][pos.col] = null;
+    washSand(work, pos, hits);
     const c = { piece, pos: { ...pos } };
     cleared.push(c);
     return c;
@@ -174,7 +218,19 @@ export function runBlast(
       (p) => work.cells[p.row][p.col]?.type && !reserved.has(key(p, work.cols)),
     );
     const goals = options.goalTypes;
-    const wanted = goals ? standing.filter((p) => goals.includes(work.cells[p.row][p.col]!.type!)) : [];
+    const items = options.goalItems ?? [];
+    const itemCells = items.length
+      ? playablePositions(work).filter((p) => {
+          if (reserved.has(key(p, work.cols))) return false;
+          const piece = work.cells[p.row][p.col];
+          return (
+            (items.includes('crate') && piece?.crate !== undefined) ||
+            (items.includes('bubble') && !!piece?.bubble) ||
+            (items.includes('sand') && !!work.sand?.[p.row][p.col] && !!piece?.type)
+          );
+        })
+      : [];
+    const wanted = itemCells.length ? itemCells : goals ? standing.filter((p) => goals.includes(work.cells[p.row][p.col]!.type!)) : [];
     const pool = wanted.length > 0 ? wanted : standing;
     if (pool.length === 0) return undefined;
     const target = pick(rng, pool);
@@ -271,5 +327,5 @@ export function runBlast(
   // still counts as cleared; attach it to the first event so the renderer pops it.
   if (consumedCleared.size > 0 && waves[0]?.[0]) waves[0][0].cleared.push(...consumedCleared.values());
 
-  return { board: work, waves, cleared };
+  return { board: work, waves, cleared, hits };
 }

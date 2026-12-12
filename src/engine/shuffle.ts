@@ -1,4 +1,4 @@
-import { cloneBoard, playablePositions } from './board';
+import { cloneBoard, isFixed, playablePositions } from './board';
 import { ENGINE_CONFIG } from './config';
 import { fillFairBoard, isFairBoard } from './generate';
 import { shuffleInPlace, type Rng } from './rng';
@@ -22,7 +22,8 @@ export function shuffleBoard(
   rng: Rng,
   maxAttempts: number = ENGINE_CONFIG.maxShuffleAttempts,
 ): ShuffleResult {
-  const positions = playablePositions(board).filter((p) => board.cells[p.row][p.col] !== null);
+  // Crates and bubbled pieces never move.
+  const positions = playablePositions(board).filter((p) => board.cells[p.row][p.col] !== null && !isFixed(board.cells[p.row][p.col]));
   const pieces: Piece[] = positions.map((p) => board.cells[p.row][p.col]!);
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {

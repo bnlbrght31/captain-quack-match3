@@ -5,11 +5,12 @@ import data from './levels.json';
 
 export const LEVELS: LevelDef[] = parseLevels(data);
 
-/** Where the map changes scenery: levels 1–10, 11–20, 21–30. */
+/** Where the map changes scenery: levels 1–10, 11–20, 21–30, then 15-level seas with special items. */
 export const LEVEL_SECTIONS = [
   { from: 1, title: 'Calm Waters' },
   { from: 11, title: 'Open Sea' },
   { from: 21, title: 'Stormy Seas' },
+  { from: 31, title: 'Toy Bay' },
 ];
 
 export function getLevel(id: number): LevelDef | undefined {

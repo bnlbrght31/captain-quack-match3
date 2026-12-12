@@ -5,6 +5,7 @@ import type {
   CreatedBooster,
   Fall,
   FireEvent,
+  ItemHit,
   Orientation,
   PanelTool,
   Piece,
@@ -17,6 +18,7 @@ import { PIECE_NAME, POP_COLOR, TILE_TINT, pieceUrl, type Frame } from './assets
 import { BOOSTER_NAME, boosterSvg } from './booster-art';
 import { Particles } from './particles';
 import { toolSvg } from './tool-art';
+import { BUBBLE_SVG, crateSvg } from './item-art';
 import { TIMING } from './timing';
 
 interface PieceEl {
@@ -43,6 +45,7 @@ export class BoardView {
   private previewEl: HTMLDivElement | null = null;
   private particles: Particles;
   private pieces = new Map<number, PieceEl>();
+  private cellEls = new Map<number, HTMLDivElement>();
   private board: Board | null = null;
   private selected: Pos | null = null;
   private hint: Swap | null = null;
@@ -102,6 +105,7 @@ export class BoardView {
     this.layer.replaceChildren();
     this.pieces.clear();
     this.cellsLayer.replaceChildren();
+    this.cellEls.clear();
     for (let row = 0; row < board.rows; row++) {
       for (let col = 0; col < board.cols; col++) {
         if (!board.playable[row][col]) continue;
@@ -109,6 +113,7 @@ export class BoardView {
         c.className = (row + col) % 2 === 0 ? 'cell' : 'cell cell-alt';
         c.style.transform = this.transform({ row, col });
         this.cellsLayer.append(c);
+        this.cellEls.set(row * board.cols + col, c);
       }
     }
     this.setCellSize(this.cell);
@@ -133,8 +138,15 @@ export class BoardView {
         }
         p.pos = { row, col };
         p.el.style.transform = this.transform(p.pos);
+        if (p.piece.crate !== piece.crate || !!p.piece.bubble !== !!piece.bubble) this.dressItem(p, piece);
       }
     }
+    // Sand lives on the cells, under the pieces (which sit a little smaller so it shows).
+    for (const [k, c] of this.cellEls) {
+      const sandy = !!board.sand?.[Math.floor(k / board.cols)]?.[k % board.cols];
+      c.classList.toggle('sand', sandy);
+    }
+    for (const p of this.pieces.values()) p.el.classList.toggle('on-sand', !!board.sand?.[p.pos.row]?.[p.pos.col]);
     for (const [id, p] of this.pieces) {
       if (!seen.has(id)) {
         p.el.remove();
@@ -151,7 +163,12 @@ export class BoardView {
     el.style.transform = this.transform(pos);
     const tile = document.createElement('div');
     let img: HTMLImageElement | null = null;
-    if (piece.booster) {
+    if (piece.crate !== undefined) {
+      tile.className = 'tile crate';
+      tile.innerHTML = crateSvg(piece.crate);
+      tile.setAttribute('role', 'img');
+      tile.setAttribute('aria-label', `Toy crate, ${piece.crate} ${piece.crate === 1 ? 'layer' : 'layers'}`);
+    } else if (piece.booster) {
       tile.className = `tile booster booster-${piece.booster}`;
       tile.innerHTML = boosterSvg(piece.booster, piece.orientation);
       tile.setAttribute('role', 'img');
@@ -168,8 +185,68 @@ export class BoardView {
     el.append(tile);
     this.layer.append(el);
     const p: PieceEl = { piece, pos, el, tile, img };
+    if (piece.bubble) this.dressItem(p, piece);
     this.pieces.set(piece.id, p);
     return p;
+  }
+
+  /** Show a crate's current layers, or add/remove a piece's bubble. */
+  private dressItem(p: PieceEl, piece: Piece): void {
+    p.piece = piece;
+    if (piece.crate !== undefined) {
+      p.tile.innerHTML = crateSvg(piece.crate);
+      p.tile.setAttribute('aria-label', `Toy crate, ${piece.crate} ${piece.crate === 1 ? 'layer' : 'layers'}`);
+      return;
+    }
+    const cover = p.el.querySelector('.bubble-cover');
+    if (piece.bubble && !cover) {
+      const b = document.createElement('div');
+      b.className = 'bubble-cover';
+      b.innerHTML = BUBBLE_SVG;
+      p.el.append(b);
+    } else if (!piece.bubble && cover) {
+      cover.remove();
+    }
+  }
+
+  /**
+   * Item hits: crates shake and lose a layer (or burst into planks), bubbles pop, sand washes
+   * away. Runs after a step's pieces have cleared, before anything falls.
+   */
+  async hitItems(hits: ItemHit[]): Promise<void> {
+    if (hits.length === 0) return;
+    await Promise.all(
+      hits.map(async (hit) => {
+        const { x, y } = this.center(hit.pos);
+        if (hit.item === 'sand') {
+          const c = this.cellEls.get(hit.pos.row * this.cols + hit.pos.col);
+          c?.classList.remove('sand');
+          this.at(hit.pos)?.el.classList.remove('on-sand');
+          this.particles.burst(x, y, '#9FD8FF', this.cell, 10);
+          return;
+        }
+        const p = this.at(hit.pos);
+        if (!p) return;
+        if (hit.item === 'bubble') {
+          const cover = p.el.querySelector<HTMLElement>('.bubble-cover');
+          this.particles.burst(x, y, '#D8F1FF', this.cell, 12);
+          if (cover) await done(cover.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(1.35)', opacity: 0 }], { duration: 220, easing: 'ease-out' }));
+          p.piece = { id: p.piece.id, type: p.piece.type! };
+          cover?.remove();
+          return;
+        }
+        // a crate
+        this.particles.burst(x, y, '#C8904F', this.cell, hit.left === 0 ? 16 : 7);
+        if (hit.left > 0) {
+          await done(p.tile.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(-8deg) scale(0.92)' }, { transform: 'rotate(6deg)' }, { transform: 'rotate(0)' }], { duration: 260 }));
+          this.dressItem(p, { id: p.piece.id, crate: hit.left });
+        } else {
+          await done(p.tile.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(1.25) rotate(10deg)', opacity: 0 }], { duration: 240, easing: 'ease-in' }));
+          p.el.remove();
+          this.pieces.delete(p.piece.id);
+        }
+      }),
+    );
   }
 
   private at(pos: Pos): PieceEl | undefined {

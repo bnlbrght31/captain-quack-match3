@@ -1,0 +1,59 @@
+// Special item art, drawn as SVG in code (original artwork). 100×100 viewBox.
+import type { ItemKind } from '../engine';
+
+/** A toy crate: 1 layer cardboard with tape, 2 wooden planks, 3 wood tied with rope. */
+export function crateSvg(layers: number): string {
+  const cardboard = layers <= 1;
+  const base = cardboard ? '#D9A866' : '#B9824B';
+  const dark = cardboard ? '#B7864A' : '#8A5A2E';
+  const light = cardboard ? '#EBC48D' : '#D6A56E';
+  const planks = cardboard
+    ? `<rect x="10" y="44" width="80" height="12" fill="#F3E2B8" opacity="0.9"/><path d="M10 50 h80" stroke="#D8C08E" stroke-width="1.5"/>`
+    : `<path d="M10 37 h80 M10 63 h80" stroke="${dark}" stroke-width="3"/>
+       <path d="M14 14 L86 86 M86 14 L14 86" stroke="${dark}" stroke-width="7" stroke-linecap="round" opacity="0.85"/>
+       <path d="M14 14 L86 86 M86 14 L14 86" stroke="${light}" stroke-width="3" stroke-linecap="round" opacity="0.7"/>`;
+  const rope =
+    layers >= 3
+      ? `<path d="M50 8 V92 M8 50 H92" stroke="#E9D9A6" stroke-width="7"/>
+         <path d="M50 8 V92 M8 50 H92" stroke="#C8B077" stroke-width="7" stroke-dasharray="3 4"/>
+         <circle cx="50" cy="50" r="9" fill="#E9D9A6" stroke="#C8B077" stroke-width="2"/>`
+      : '';
+  const nails = cardboard ? '' : [16, 84].flatMap((x) => [16, 84].map((y) => `<circle cx="${x}" cy="${y}" r="2.6" fill="#5B3A1C"/>`)).join('');
+  return `<svg viewBox="0 0 100 100" aria-hidden="true">
+    <rect x="6" y="6" width="88" height="88" rx="10" fill="${dark}"/>
+    <rect x="10" y="10" width="80" height="80" rx="7" fill="${base}"/>
+    <rect x="10" y="10" width="80" height="10" rx="5" fill="${light}" opacity="0.7"/>
+    ${planks}${nails}${rope}
+  </svg>`;
+}
+
+/** A shiny soap bubble (drawn over a piece). */
+export const BUBBLE_SVG = `<svg viewBox="0 0 100 100" aria-hidden="true">
+  <defs>
+    <radialGradient id="cq-bub" cx="50%" cy="50%" r="50%">
+      <stop offset="0.62" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="0.9" stop-color="#bfe9ff" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#e7c8ff" stop-opacity="0.85"/>
+    </radialGradient>
+  </defs>
+  <circle cx="50" cy="50" r="46" fill="url(#cq-bub)" stroke="#ffffff" stroke-width="2.5" stroke-opacity="0.9"/>
+  <path d="M24 34 A30 30 0 0 1 44 16" stroke="#fff" stroke-width="6" stroke-linecap="round" fill="none" opacity="0.9"/>
+  <circle cx="70" cy="74" r="4" fill="#fff" opacity="0.75"/>
+</svg>`;
+
+/** A sandy tile (for the goal strip; on the board sand is a cell background). */
+const SAND_SVG = `<svg viewBox="0 0 100 100" aria-hidden="true">
+  <rect x="6" y="6" width="88" height="88" rx="16" fill="#F2D59A"/>
+  <path d="M6 66 q22 -12 44 0 t44 0 V94 H6z" fill="#E6BF73"/>
+  ${[[24, 30], [60, 22], [76, 44], [38, 52], [20, 80], [70, 78], [50, 84]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3" fill="#C99A4A"/>`).join('')}
+  <path d="M58 40 l8 -6 l8 6 l-8 6z" fill="#FF9F80"/>
+</svg>`;
+
+/** The item's picture for goals. */
+export function itemSvg(kind: ItemKind): string {
+  if (kind === 'crate') return crateSvg(2);
+  if (kind === 'bubble') return `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="40" fill="#D8F1FF"/>${BUBBLE_SVG.replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg>`;
+  return SAND_SVG;
+}
+
+export const ITEM_NAME: Record<ItemKind, string> = { crate: 'toy crates', bubble: 'soap bubbles', sand: 'sand' };

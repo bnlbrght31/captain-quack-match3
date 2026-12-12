@@ -72,3 +72,42 @@ export function createBoard(rng: Rng, options: NewBoardOptions = {}): Board {
   }
   return fillFairBoard(emptyBoard(shape), rng);
 }
+
+/** Items to place on a new board (special-item levels). */
+export interface BoardItems {
+  crates?: { pos: Pos; layers: number }[];
+  bubbles?: Pos[];
+  sand?: Pos[];
+}
+
+/**
+ * A new board with items: crates placed first, the rest filled fairly, then the chosen
+ * pieces wrapped in bubbles. Tries again until the board still has a move.
+ */
+export function createItemBoard(rng: Rng, options: NewBoardOptions, items: BoardItems): Board {
+  for (let attempt = 0; attempt < ENGINE_CONFIG.maxGenerateAttempts; attempt++) {
+    const template = emptyBoard({
+      rows: options.rows ?? ENGINE_CONFIG.defaultRows,
+      cols: options.cols ?? ENGINE_CONFIG.defaultCols,
+      blocked: options.blocked,
+      pieceTypes: options.pieceTypes,
+    });
+    for (const { pos, layers } of items.crates ?? []) template.cells[pos.row][pos.col] = { id: template.nextId++, crate: layers };
+    if (items.sand?.length) {
+      template.sand = template.cells.map((row) => row.map(() => false));
+      for (const p of items.sand) template.sand[p.row][p.col] = true;
+    }
+    let board: Board;
+    try {
+      board = fillFairBoard(template, rng, 50);
+    } catch {
+      continue;
+    }
+    for (const p of items.bubbles ?? []) {
+      const piece = board.cells[p.row][p.col];
+      if (piece?.type) board.cells[p.row][p.col] = { ...piece, bubble: true };
+    }
+    if (isFairBoard(board)) return board;
+  }
+  throw new Error("Couldn't make a fair board with these items");
+}

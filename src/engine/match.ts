@@ -29,7 +29,8 @@ export const MIN_RUN = 3;
 
 /** The color of the piece at (row, col), or undefined for empty, blocked and booster cells. */
 function colorAt(board: Board, row: number, col: number): PieceType | undefined {
-  return board.cells[row][col]?.type;
+  const p = board.cells[row][col];
+  return p && !p.bubble ? p.type : undefined; // bubbled pieces don't match
 }
 
 /** Every straight run of 3+ identical pieces. Runs stop at empty, blocked and booster cells. */

@@ -16,7 +16,8 @@ Safari, so players made while trying the game in Safari won't appear in the inst
 
 ## What's in the game
 
-- **Levels:** 30 levels across three seas, with 1–3 stars, the Captain's bonus, and a crying
+- **Levels:** 45 levels across four seas (the fourth, Toy Bay, adds toy crates, soap bubbles
+  and sand), with 1–3 stars, the Captain's bonus, and a crying
   cow when you run out of moves. Levels 1–10 are gentle enough for a 5-year-old. After five
   failed tries on a level, the kid can skip it and come back for stars later.
 - **Booster panel (levels only):** pick axe (one cell), rocket (a row), anchor (a column) and
@@ -46,7 +47,7 @@ npm install
 npm run dev        # play locally (npx vite --host to try it on a phone on the same Wi-Fi)
 npm test           # unit tests (engine, rules, saving, levels)
 npm run build      # type check + production build in dist/ (with the offline service worker)
-npm run levels     # re-tune the 30 levels with bots (about 40 s)
+npm run levels     # re-tune every level with bots (about 2 minutes)
 ```
 
 Every push to `main` runs the tests, builds and publishes to GitHub Pages
@@ -56,7 +57,7 @@ Every push to `main` runs the tests, builds and publishes to GitHub Pages
 
 | To change | Edit |
 | --- | --- |
-| Level goals, shapes, pieces | `tools/levels-design.mjs`, then `npm run levels` (sets moves and star scores) |
+| Level goals, shapes, pieces, items | `tools/levels-design.mjs`, then `npm run levels` (sets moves and star scores) |
 | Badge rank thresholds | `src/game/achievement-config.ts` |
 | Animation speed, hint delay, "big combo" | `src/ui/timing.ts` |
 | Points per piece, cascade limits, Captain's bonus per move left | `src/engine/config.ts` (then `npm run levels`) |

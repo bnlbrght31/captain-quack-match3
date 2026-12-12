@@ -6,4 +6,5 @@ export declare const DESIGNS: {
   shape: string[] | null;
   pieces: number | PieceType[];
   goal: Goal;
+  items?: string[];
 }[];

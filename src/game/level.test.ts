@@ -57,6 +57,8 @@ describe('playing a level', () => {
     state: { board: parseBoard(['CCWD', 'WMCM', 'MDWC', 'DWMD']), score: 0, movesMade: 0 },
     movesLeft: 10,
     collected: {},
+    itemsTotal: { crate: 0, bubble: 0, sand: 0 },
+    itemsCleared: { crate: 0, bubble: 0, sand: 0 },
   });
 
   it('counts cleared pieces toward the goal and uses a move', () => {

@@ -23,6 +23,7 @@ import {
 import {
   applyLevelMove,
   goalItems,
+  goalItemsLeft,
   goalMet,
   goalTypesLeft,
   parseLevels,
@@ -64,7 +65,7 @@ function options(run: LevelRun): Option[] {
 }
 
 function play(run: LevelRun, o: Option, rng: Rng): Played | null {
-  const opts = { goalTypes: goalTypesLeft(run) };
+  const opts = { goalTypes: goalTypesLeft(run), goalItems: goalItemsLeft(run) };
   const r = o.kind === 'swap' ? makeMove(run.state, o.a, o.b, rng, opts) : tapBooster(run.state, o.at, rng, opts);
   return r.accepted ? r : null;
 }
@@ -161,6 +162,7 @@ test('calibrate levels', { timeout: 30 * 60_000 }, () => {
       pieces: d.pieces,
       goal: d.goal,
       stars: [1e9, 2e9],
+      ...(d.items && { items: d.items }),
     };
 
     // Pass 1: how many moves does the goal take?
@@ -215,7 +217,16 @@ test('calibrate levels', { timeout: 30 * 60_000 }, () => {
   });
 
   parseLevels(levels); // same checks the game runs
-  const json = levels.map(({ id, name, moves, shape, pieces, goal, stars }) => ({ id, name, moves, ...(shape && { shape }), pieces, goal, stars }));
+  const json = levels.map(({ id, name, moves, shape, pieces, goal, stars, items }) => ({
+    id,
+    name,
+    moves,
+    ...(shape && { shape }),
+    pieces,
+    goal,
+    stars,
+    ...(items && { items }),
+  }));
   writeFileSync('src/levels/levels.json', JSON.stringify(json, null, 2) + '\n');
   writeFileSync('tools/calibration-report.md', report.join('\n') + '\n');
   // Fail loudly so a later level change can't quietly make 3 stars out of reach again.
