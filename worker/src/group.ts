@@ -1,11 +1,13 @@
 // A group: a crew of up to 12 family players sailing the Titanic together, with one shared
-// goal a week (levels won by the whole crew) and a sticker chat.
+// goal a week (levels won by the whole crew) and a chat (stickers, ready-made messages and,
+// when the crew's maker allows it, typed messages).
 //
 // Each device reports its own weekly tally of level wins for each of its kids; the crew total
 // is the sum of every device's latest tally, so offline play still counts once it reconnects
 // and nothing is counted twice. Kept free of Cloudflare types so it can be unit-tested.
 import { parseChatBody, type ChatMessage } from './chat-catalog';
 import type { Reply, Storage } from './family';
+import { checkTyped } from './text-filter';
 import { previousWeek, weekKey } from './week';
 
 export const MAX_MEMBERS = 12;
@@ -38,6 +40,8 @@ export interface GroupState {
   goals: Record<string, number>;
   chat: ChatMessage[];
   nextChatId: number;
+  /** Typed messages allowed in the chat (the crew's maker switches this). Missing = on. */
+  typing?: boolean;
 }
 
 export interface WeekResult {
@@ -50,6 +54,8 @@ export interface GroupView {
   name: string;
   timeZone: string;
   perMember: number;
+  /** Typed messages are allowed. */
+  typing: boolean;
   members: { id: string; name: string; avatar: string }[];
   thisWeek: WeekResult;
   lastWeek: WeekResult;
@@ -86,6 +92,7 @@ export function groupView(state: GroupState, now: Date, since: number): GroupVie
     name: state.name,
     timeZone: state.timeZone,
     perMember: state.perMember,
+    typing: state.typing !== false,
     members: Object.values(state.members)
       .sort((a, b) => (a.joinedAt < b.joinedAt ? -1 : a.joinedAt > b.joinedAt ? 1 : a.id < b.id ? -1 : 1))
       .map(({ id, name, avatar }) => ({ id, name, avatar })),
@@ -112,6 +119,7 @@ function validTimeZone(tz: unknown): tz is string {
  *   action 'leave' POST {device, id, ownerToken?}: a device removes its own kid; the owner removes anyone
  *   action 'tally' POST {device, week, counts: {memberId: wins}}
  *   action 'chat'  POST {from, body}
+ *   action 'settings' POST {device, ownerToken, typing}: the crew's maker switches typed messages
  */
 export async function handleGroup(
   storage: Storage,
@@ -126,7 +134,7 @@ export async function handleGroup(
   if (action === '' && method === 'PUT') {
     if (state) return json(409, { error: 'exists' });
     if (!isObj(body)) return json(400, { error: 'bad-body' });
-    const { name, timeZone, perMember, ownerToken } = body;
+    const { name, timeZone, perMember, ownerToken, typing } = body;
     if (typeof name !== 'string' || !NAME.test(name.trim())) return json(400, { error: 'bad-name' });
     if (!validTimeZone(timeZone)) return json(400, { error: 'bad-time-zone' });
     if (!(GOAL_SIZES as readonly unknown[]).includes(perMember)) return json(400, { error: 'bad-goal' });
@@ -142,6 +150,7 @@ export async function handleGroup(
       goals: {},
       chat: [],
       nextChatId: 1,
+      typing: typing !== false,
     };
     tidy(created, now);
     await storage.put('group', created);
@@ -198,11 +207,21 @@ export async function handleGroup(
     state.tallies[week as string] = { ...(state.tallies[week as string] ?? {}), [device]: mine };
   } else if (action === 'chat') {
     const from = body.from;
-    const msg = parseChatBody(body.body);
+    const raw = body.body;
     if (typeof from !== 'string' || !state.members[from]) return json(403, { error: 'not-a-member' });
+    if (isObj(raw) && raw.kind === 'text') {
+      if (state.typing === false) return json(403, { error: 'typing-off' });
+      const typed = checkTyped(raw.text);
+      if (!typed.ok) return json(422, { error: typed.problem });
+    }
+    const msg = parseChatBody(raw);
     if (!msg) return json(400, { error: 'bad-message' });
     if (state.chat.length >= MAX_CHAT) return json(429, { error: 'chat-full' });
     state.chat.push({ id: state.nextChatId++, at: now.toISOString(), from, body: msg });
+  } else if (action === 'settings') {
+    if (body.ownerToken !== state.ownerToken) return json(403, { error: 'not-owner' });
+    if (typeof body.typing !== 'boolean') return json(400, { error: 'bad-settings' });
+    state.typing = body.typing;
   } else {
     return json(404, { error: 'no-action' });
   }

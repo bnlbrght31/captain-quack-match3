@@ -36,7 +36,9 @@ Safari, so players made while trying the game in Safari won't appear in the inst
   Crews). Each week (Monday to Sunday) the crew wins levels together; meeting the goal steers the
   ship past the iceberg and gives every member 1 of each booster and a step toward the Iceberg
   Dodger badge. The Crew screen shows the voyage, the crew total (never per kid) and a chat of
-  stickers and ready-made messages only, read aloud when tapped. Uses the same server as sync.
+  stickers, ready-made messages and typed messages, read aloud when tapped. Typed messages are
+  filtered (no links, emails, phone numbers or rude words) and the crew's maker can switch them
+  off under Grown-ups → Crews. Uses the same server as sync.
 - **Players, badges and leaderboard:** up to 5 players, ship-rank badges that never run out,
   and a stars leaderboard.
 
@@ -65,6 +67,7 @@ Every push to `main` runs the tests, builds and publishes to GitHub Pages
 | Tries before Skip is offered | `SKIP_AFTER_FAILS` in `src/game/save.ts` |
 | Booster rewards and the cap of 9 | `src/game/boosters.ts` |
 | Crew goal sizes, crew size, chat stickers and messages | `worker/src/group.ts`, `worker/src/chat-catalog.ts` (redeploy the worker) |
+| Blocked words and typed-message length | `worker/src/text-filter.ts` (ROT13 lists; redeploy the worker) |
 | Tile colors | `src/ui/assets.ts` (`TILE_TINT`) |
 
 The calibration report from the last `npm run levels` is in `tools/calibration-report.md`.

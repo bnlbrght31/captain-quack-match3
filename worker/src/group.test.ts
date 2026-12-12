@@ -65,17 +65,39 @@ describe('groups', () => {
     expect((await handleGroup(s, 'POST', 'join', { device: 'x', members: many.slice(1) }, MON)).status).toBe(200);
   });
 
-  it('chat takes only stickers, ready-made messages and game news, for one week', async () => {
+  it('chat takes stickers, ready-made messages, game news and filtered typing, for one week', async () => {
     const s = await made();
     const send = (body: unknown, from = 'sam', when = MON) => handleGroup(s, 'POST', 'chat', { device: 'phone', from, body }, when);
     expect((await send({ kind: 'sticker', sticker: 'cow-cry' })).status).toBe(200);
     expect((await send({ kind: 'phrase', phrase: 'stuck', n: 14 })).status).toBe(200);
     expect((await send({ kind: 'phrase', phrase: 'anything I like' })).status).toBe(400);
-    expect((await send({ kind: 'text', text: 'hello' })).status).toBe(400);
+    expect((await send({ kind: 'text', text: ' hello  crew ' })).status).toBe(200);
+    expect(await send({ kind: 'text', text: 'my email is a@b.example' })).toMatchObject({ status: 422, body: { error: 'contact' } });
+    expect(await send({ kind: 'text', text: '' })).toMatchObject({ status: 422, body: { error: 'empty' } });
     expect((await send({ kind: 'sticker', sticker: 'ship' }, 'stranger')).status).toBe(403);
     const v = view(await handleGroup(s, 'GET', '', undefined, TUE, 1));
-    expect(v.chat.map((m) => m.body)).toEqual([{ kind: 'phrase', phrase: 'stuck', n: 14 }]);
+    expect(v.chat.map((m) => m.body)).toEqual([
+      { kind: 'phrase', phrase: 'stuck', n: 14 },
+      { kind: 'text', text: 'hello crew' },
+    ]);
     expect(view(await handleGroup(s, 'GET', '', undefined, NEXT_MON)).chat).toEqual([]); // a new voyage, a clean chat
+  });
+
+  it('typed messages: on unless the maker made the crew without them; only the maker switches them', async () => {
+    const s = await made();
+    expect(view(await handleGroup(s, 'GET', '', undefined, MON)).typing).toBe(true);
+    const settings = (body: unknown) => handleGroup(s, 'POST', 'settings', { device: 'pad', ...(body as object) }, MON);
+    expect((await settings({ ownerToken: 'nope', typing: false })).status).toBe(403);
+    expect((await settings({ ownerToken: TOKEN, typing: 'no' })).status).toBe(400);
+    const r = await settings({ ownerToken: TOKEN, typing: false });
+    expect(view(r).typing).toBe(false);
+    const send = (body: unknown) => handleGroup(s, 'POST', 'chat', { device: 'phone', from: 'sam', body }, MON);
+    expect(await send({ kind: 'text', text: 'hello' })).toMatchObject({ status: 403, body: { error: 'typing-off' } });
+    expect((await send({ kind: 'sticker', sticker: 'heart' })).status).toBe(200);
+
+    const quiet = memory();
+    await handleGroup(quiet, 'PUT', '', { name: 'Quiet', timeZone: 'UTC', perMember: 5, ownerToken: TOKEN, typing: false }, MON);
+    expect(view(await handleGroup(quiet, 'GET', '', undefined, MON)).typing).toBe(false);
   });
 
   it('only the owner can end the group', async () => {

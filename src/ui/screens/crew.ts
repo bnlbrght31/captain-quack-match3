@@ -1,5 +1,6 @@
 import type { App } from '../../app';
 import { chatText, PHRASES, STICKERS, type ChatBody, type ChatMessage, type PhraseId } from '../../../worker/src/chat-catalog';
+import { checkTyped, MAX_TYPED, TYPED_HINT } from '../../../worker/src/text-filter';
 import { weekProgress } from '../../../worker/src/week';
 import type { PieceType } from '../../engine';
 import { getProfile, groupOf, nextLevel } from '../../game/save';
@@ -93,7 +94,7 @@ function speak(text: string): void {
   }
 }
 
-/** The Titanic: the crew's weekly goal, the voyage picture and the sticker chat. */
+/** The Titanic: the crew's weekly goal, the voyage picture and the crew chat. */
 export function crewScreen(app: App, profileId: string): Screen {
   const profile = getProfile(app.store.data, profileId);
   if (!profile) {
@@ -137,12 +138,65 @@ export function crewScreen(app: App, profileId: string): Screen {
     await groups.say(code, profileId, msg);
   };
 
+  // The chat section is built once and only its insides are redrawn, so the keyboard stays up
+  // while a kid types (redrawing would move the text box and close it every 15 seconds).
+  const top = h('div', { class: 'crew-top' });
+  const listHost = h('div', { class: 'chat-list-host' });
+  const trayHost = h('div');
+  const buttonsHost = h('div');
+  const hintEl = h('p', { class: 'chat-hint', 'aria-live': 'polite' });
+  const input = h('input', {
+    class: 'chat-input',
+    type: 'text',
+    maxlength: String(MAX_TYPED),
+    placeholder: 'Type a message',
+    'aria-label': 'Type a message',
+    enterkeyhint: 'send',
+    autocomplete: 'off',
+    autocapitalize: 'sentences',
+  }) as HTMLInputElement;
+  const showHint = (text: string) => (hintEl.textContent = text);
+  input.addEventListener('input', () => showHint(''));
+  const sendTyped = async () => {
+    const typed = checkTyped(input.value);
+    if (!typed.ok) {
+      showHint(TYPED_HINT[typed.problem]);
+      return;
+    }
+    input.value = '';
+    showHint('');
+    speak(typed.text);
+    app.sfx.select();
+    const r = await groups.say(code, profileId, { kind: 'text', text: typed.text });
+    if (r === 'ok') return;
+    if (!input.value) input.value = typed.text; // give the words back to try again
+    showHint(r === 'offline' ? "Couldn't send it. Is the internet on?" : r === 'typing-off' ? 'Typing is switched off for this crew.' : TYPED_HINT[r]);
+  };
+  const compose = h(
+    'form',
+    {
+      class: 'chat-compose',
+      onsubmit: (e: Event) => {
+        e.preventDefault();
+        void sendTyped();
+      },
+    },
+    input,
+    h('button', { class: 'btn btn-primary chat-send', type: 'submit' }, 'Send'),
+  );
+  const chatSection = h('section', { class: 'chat' }, h('h2', {}, 'Crew chat'), listHost, trayHost, compose, hintEl, buttonsHost);
+  body.append(top, chatSection);
+
   const render = () => {
     const v = groups.view(code);
     if (!v) {
-      body.replaceChildren(h('p', { class: 'crew-loading' }, groups.available ? 'Finding your crew…' : 'Crews need the internet, and this version of the game has no server yet.'));
+      top.replaceChildren(h('p', { class: 'crew-loading' }, groups.available ? 'Finding your crew…' : 'Crews need the internet, and this version of the game has no server yet.'));
+      chatSection.hidden = true;
       return;
     }
+    chatSection.hidden = false;
+    compose.hidden = !v.typing;
+    if (!v.typing) showHint('');
     const now = new Date();
     const { weekday, share } = weekProgress(now, v.timeZone);
     const { total, goal } = v.thisWeek;
@@ -190,7 +244,7 @@ export function crewScreen(app: App, profileId: string): Screen {
               m.body.kind === 'sticker' ? stickerEl(m.body.sticker, 56) : h('span', { class: 'chat-text' }, words),
             );
           })
-        : [h('p', { class: 'chat-empty' }, 'No messages yet this week. Send a sticker!')]),
+        : [h('p', { class: 'chat-empty' }, v.typing ? 'No messages yet this week. Say hi!' : 'No messages yet this week. Send a sticker!')]),
     );
 
     const trayEl =
@@ -213,23 +267,15 @@ export function crewScreen(app: App, profileId: string): Screen {
             )
           : null;
 
-    body.replaceChildren(
-      h('h2', { class: 'crew-title' }, v.name),
-      h('div', { class: 'voyage-wrap', html: scene(share, progress) }),
-      deck,
-      meter,
+    top.replaceChildren(h('h2', { class: 'crew-title' }, v.name), h('div', { class: 'voyage-wrap', html: scene(share, progress) }), deck, meter);
+    listHost.replaceChildren(list);
+    trayHost.replaceChildren(...(trayEl ? [trayEl] : []));
+    buttonsHost.replaceChildren(
       h(
-        'section',
-        { class: 'chat' },
-        h('h2', {}, 'Crew chat'),
-        list,
-        trayEl,
-        h(
-          'div',
-          { class: 'chat-buttons' },
-          h('button', { class: `btn ${tray === 'stickers' ? 'btn-primary' : 'btn-secondary'}`, type: 'button', onclick: () => ((tray = tray === 'stickers' ? 'none' : 'stickers'), render()) }, 'Stickers'),
-          h('button', { class: `btn ${tray === 'phrases' ? 'btn-primary' : 'btn-secondary'}`, type: 'button', onclick: () => ((tray = tray === 'phrases' ? 'none' : 'phrases'), render()) }, 'Messages'),
-        ),
+        'div',
+        { class: 'chat-buttons' },
+        h('button', { class: `btn ${tray === 'stickers' ? 'btn-primary' : 'btn-secondary'}`, type: 'button', onclick: () => ((tray = tray === 'stickers' ? 'none' : 'stickers'), render()) }, 'Stickers'),
+        h('button', { class: `btn ${tray === 'phrases' ? 'btn-primary' : 'btn-secondary'}`, type: 'button', onclick: () => ((tray = tray === 'phrases' ? 'none' : 'phrases'), render()) }, 'Messages'),
       ),
     );
     list.scrollTop = list.scrollHeight;

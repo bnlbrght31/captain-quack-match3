@@ -7,7 +7,7 @@
 //   GET    /v1/group/:code?since=N    → the group: crew, this week's and last week's totals, new chat
 //   PUT    /v1/group/:code            → make it {name, timeZone, perMember, ownerToken}
 //   DELETE /v1/group/:code            → end it {ownerToken}
-//   POST   /v1/group/:code/join | leave | tally | chat   (see group.ts)
+//   POST   /v1/group/:code/join | leave | tally | chat | settings   (see group.ts)
 //
 // Deploy: see worker/README.md.
 import { CODE_PATTERN, handleFamily, type Reply, type Storage } from './family';
@@ -56,7 +56,7 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     const url = new URL(request.url);
-    const m = /^\/v1\/(family|group)\/([^/]+)(?:\/(join|leave|tally|chat))?$/.exec(url.pathname);
+    const m = /^\/v1\/(family|group)\/([^/]+)(?:\/(join|leave|tally|chat|settings))?$/.exec(url.pathname);
     if (!m || (m[1] === 'family' && m[3])) return respond({ status: 404, body: { error: 'no-route' } });
     const code = decodeURIComponent(m[2]).toLowerCase();
     if (!CODE_PATTERN.test(code)) return respond({ status: 400, body: { error: 'bad-code' } });
@@ -82,7 +82,7 @@ export class GroupObject {
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
-    const action = /\/(join|leave|tally|chat)$/.exec(url.pathname)?.[1] ?? '';
+    const action = /\/(join|leave|tally|chat|settings)$/.exec(url.pathname)?.[1] ?? '';
     const since = Number(url.searchParams.get('since') ?? 0) || 0;
     const body = await readBody(request);
     return respond(await handleGroup(this.state.storage, request.method, action, body, new Date(), since));

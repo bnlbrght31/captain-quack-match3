@@ -1249,6 +1249,72 @@ body {
 .chat-text {
   font-size: 17px;
   font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+/* Grown-ups: the crew's typed-messages switch. */
+.typing-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0;
+}
+
+.typing-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.typing-text p {
+  margin: 0;
+}
+
+.typing-label {
+  font-weight: 800;
+}
+
+/* Typed messages (when the crew's maker allows them). */
+.chat-compose {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.chat-compose[hidden],
+.chat[hidden] {
+  display: none;
+}
+
+.chat-input {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 3px solid #cfe0ec;
+  border-radius: 16px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 18px; /* 16px or more, or iOS zooms in when the box is tapped */
+  font-weight: 700;
+  outline: none;
+}
+
+.chat-input:focus {
+  border-color: var(--sun);
+}
+
+.chat-send {
+  flex: none;
+}
+
+.chat-hint {
+  margin: 6px 4px 0;
+  color: #b3261e;
+  font-weight: 800;
+}
+
+.chat-hint:empty {
+  display: none;
 }
 
 .chat-empty {

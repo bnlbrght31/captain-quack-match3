@@ -46,7 +46,8 @@ npm run dev
 | `POST /v1/group/:code/join` `{device, members}` | adds kids (422 when it would pass 12) |
 | `POST /v1/group/:code/leave` `{device, id, ownerToken?}` | a device takes out its own kid; the maker can take out anyone |
 | `POST /v1/group/:code/tally` `{device, week, counts}` | this device's level wins per kid this week (or last week, late) |
-| `POST /v1/group/:code/chat` `{from, body}` | a sticker, ready-made message or game news (nothing else is accepted) |
+| `POST /v1/group/:code/chat` `{from, body}` | a sticker, ready-made message or game news or, when the crew allows it, a typed message that passes `src/text-filter.ts` |
+| `POST /v1/group/:code/settings` `{device, ownerToken, typing}` | the crew's maker switches typed messages on or off |
 | `DELETE /v1/group/:code` `{ownerToken}` | ends the crew |
 
 A crew's chat clears when a new week starts, and the server keeps only this week's and last week's

@@ -3,6 +3,7 @@
 // this device only ever reports the wins played on it.
 import { parseChatBody, type ChatBody, type ChatMessage } from '../../worker/src/chat-catalog';
 import type { GroupView } from '../../worker/src/group';
+import { checkTyped, type TypedProblem } from '../../worker/src/text-filter';
 import { previousWeek, weekKey } from '../../worker/src/week';
 import { toolCounts } from '../game/boosters';
 import { getProfile, grantRewards, groupOf, setGroup, type Profile } from '../game/save';
@@ -48,6 +49,8 @@ const SEEN_KEY = 'cq-group-seen'; // code|week|kid → end-of-voyage screen show
 const READ_KEY = 'cq-group-read'; // code|kid → last chat id seen
 
 export type JoinGroupResult = 'ok' | 'not-found' | 'full' | 'offline';
+/** How sending a chat message went: sent, no internet, typing switched off, or stopped by the filter. */
+export type SayResult = 'ok' | 'offline' | 'typing-off' | TypedProblem;
 
 function randomToken(): string {
   const bytes = new Uint8Array(18);
@@ -282,11 +285,36 @@ export class Groups {
     return this.chats[code]?.at(-1)?.id ?? 0;
   }
 
-  /** Send a sticker or ready-made message (or game news) from a kid to their crew. */
-  async say(code: string, fromId: string, body: ChatBody): Promise<boolean> {
-    if (!this.api || !parseChatBody(body)) return false;
+  /** Send a sticker, ready-made or typed message (or game news) from a kid to their crew. */
+  async say(code: string, fromId: string, body: ChatBody): Promise<SayResult> {
+    if (!this.api) return 'offline';
+    if (body.kind === 'text') {
+      const typed = checkTyped(body.text);
+      if (!typed.ok) return typed.problem;
+    }
+    if (!parseChatBody(body)) return 'offline';
     try {
       const r = await this.api.call(code, 'POST', 'chat', { device: this.device, from: fromId, body, since: this.lastChatId(code) });
+      if (r.status === 403 && r.error === 'typing-off') {
+        // The crew's maker switched typing off since this device last looked.
+        void this.refresh(code);
+        return 'typing-off';
+      }
+      if (r.status === 422 && (r.error === 'contact' || r.error === 'unkind' || r.error === 'long' || r.error === 'empty')) return r.error;
+      if (r.status !== 200) return 'offline';
+      this.remember(code, r as GroupView);
+      return 'ok';
+    } catch {
+      return 'offline';
+    }
+  }
+
+  /** The crew's maker allows or stops typed messages in the chat. */
+  async setTyping(code: string, typing: boolean): Promise<boolean> {
+    const ownerToken = this.read<Record<string, string>>(OWNER_KEY, {})[code];
+    if (!this.api || !ownerToken) return false;
+    try {
+      const r = await this.api.call(code, 'POST', 'settings', { device: this.device, ownerToken, typing, since: this.lastChatId(code) });
       if (r.status !== 200) return false;
       this.remember(code, r as GroupView);
       return true;

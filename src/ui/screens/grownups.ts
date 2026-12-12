@@ -235,6 +235,43 @@ export function grownupsScreen(app: App): Screen {
       }),
     );
 
+  /** Typed messages in the crew chat: the crew's maker switches them; everyone else sees which. */
+  const typingRow = (code: string, on: boolean, owner: boolean): HTMLElement =>
+    h(
+      'div',
+      { class: 'typing-row' },
+      h(
+        'div',
+        { class: 'typing-text' },
+        h('p', { class: 'typing-label' }, `Typed messages: ${on ? 'on' : 'off'}`),
+        h(
+          'p',
+          { class: 'grown-note' },
+          owner
+            ? 'Kids can type in the crew chat as well as send stickers. Links, emails, phone numbers and rude words are blocked.'
+            : 'The device that made this crew can change this.',
+        ),
+      ),
+      owner
+        ? h(
+            'button',
+            {
+              class: `btn btn-small ${on ? 'btn-secondary' : 'btn-primary'}`,
+              type: 'button',
+              role: 'switch',
+              'aria-checked': String(on),
+              'aria-label': 'Typed messages',
+              onclick: async () => {
+                const ok = await groups.setTyping(code, !on);
+                crewMessage = ok ? '' : "Couldn't reach the server. Try again with the internet on.";
+                render();
+              },
+            },
+            on ? 'Turn off' : 'Turn on',
+          )
+        : null,
+    );
+
   const crewsCard = (): HTMLElement => {
     const card = h('section', { class: 'grown-card' }, h('h2', {}, 'Crews'));
     if (!groups.available) {
@@ -255,6 +292,7 @@ export function grownupsScreen(app: App): Screen {
           h('p', {}, 'Crew code for other devices:'),
           h('p', { class: 'family-code small' }, ...showCode(code).split(' ').map((w) => h('span', {}, w))),
           v ? h('p', { class: 'grown-note' }, `This week: ${v.thisWeek.total} of ${v.thisWeek.goal} levels (${v.perMember} per player)`) : null,
+          v ? typingRow(code, v.typing, owner) : null,
           h(
             'ul',
             { class: 'crew-members' },

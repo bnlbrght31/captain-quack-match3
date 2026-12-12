@@ -1,5 +1,7 @@
-// Everything a group chat message can be. There is no free typing: the server only accepts
-// these, so there's nothing to moderate and a 5-year-old can join in without reading.
+// Everything a group chat message can be: stickers, ready-made messages and game news (so a
+// 5-year-old can join in without reading), plus typed messages when the crew's maker has them
+// switched on. Typed messages go through the filter in text-filter.ts.
+import { checkTyped } from './text-filter';
 
 /** Stickers: each buddy's happy and crying faces, plus a few extras. */
 export const STICKERS = [
@@ -33,7 +35,8 @@ export type NewsKind = (typeof NEWS)[number];
 export type ChatBody =
   | { kind: 'sticker'; sticker: (typeof STICKERS)[number] }
   | { kind: 'phrase'; phrase: PhraseId; n?: number }
-  | { kind: 'news'; news: NewsKind; n?: number };
+  | { kind: 'news'; news: NewsKind; n?: number }
+  | { kind: 'text'; text: string };
 
 export interface ChatMessage {
   id: number;
@@ -58,6 +61,10 @@ export function parseChatBody(x: unknown): ChatBody | null {
   if (b.kind === 'news' && (NEWS as readonly unknown[]).includes(b.news) && okNumber(b.n)) {
     return { kind: 'news', news: b.news as NewsKind, ...(b.n !== undefined && { n: b.n as number }) };
   }
+  if (b.kind === 'text') {
+    const typed = checkTyped(b.text);
+    return typed.ok ? { kind: 'text', text: typed.text } : null;
+  }
   return null;
 }
 
@@ -66,6 +73,8 @@ export function chatText(body: ChatBody, senderName: string): string {
   switch (body.kind) {
     case 'sticker':
       return '';
+    case 'text':
+      return body.text;
     case 'phrase':
       return PHRASES[body.phrase].replace('{n}', String(body.n ?? '?'));
     case 'news':

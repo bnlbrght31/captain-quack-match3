@@ -72,7 +72,7 @@ describe('Titanic crews', () => {
     expect(g1.view(code!)!.thisWeek.total).toBe(0);
   });
 
-  it('chat: stickers and ready-made messages only, with unread dots', async () => {
+  it('chat: stickers, ready-made and typed messages, with unread dots', async () => {
     const now = new Date('2026-12-14T15:00:00Z');
     const api = server(() => now);
     const phone = device(['Sam'], 'p', 'phone');
@@ -81,13 +81,38 @@ describe('Titanic crews', () => {
     const g2 = new Groups(pad.store, api, pad.kv, () => now);
     const code = (await g1.create('Crew', 10, phone.store.data.profiles))!;
     await g2.join(code, pad.store.data.profiles);
-    expect(await g1.say(code, 'p0', { kind: 'sticker', sticker: 'cow-happy' })).toBe(true);
-    expect(await g1.say(code, 'p0', { kind: 'text', text: 'hi' } as never)).toBe(false);
+    expect(await g1.say(code, 'p0', { kind: 'sticker', sticker: 'cow-happy' })).toBe('ok');
+    expect(await g1.say(code, 'p0', { kind: 'text', text: '  see you   at dinner ' })).toBe('ok');
+    expect(await g1.say(code, 'p0', { kind: 'text', text: 'call 555 123 4567' })).toBe('contact');
+    expect(await g1.say(code, 'p0', { kind: 'sticker', sticker: 'nope' } as never)).toBe('offline');
     await g2.refresh(code);
-    expect(g2.chat(code).map((m) => m.body)).toEqual([{ kind: 'sticker', sticker: 'cow-happy' }]);
+    expect(g2.chat(code).map((m) => m.body)).toEqual([
+      { kind: 'sticker', sticker: 'cow-happy' },
+      { kind: 'text', text: 'see you at dinner' },
+    ]);
     expect(g2.hasUnread(code, 'q0')).toBe(true);
     g2.markRead(code, 'q0');
     expect(g2.hasUnread(code, 'q0')).toBe(false);
+  });
+
+  it('the crew’s maker switches typed messages; other devices can’t', async () => {
+    const now = new Date('2026-12-14T15:00:00Z');
+    const api = server(() => now);
+    const phone = device(['Sam'], 'p', 'phone');
+    const pad = device(['Lou'], 'q', 'pad');
+    const g1 = new Groups(phone.store, api, phone.kv, () => now);
+    const g2 = new Groups(pad.store, api, pad.kv, () => now);
+    const code = (await g1.create('Crew', 10, phone.store.data.profiles))!;
+    await g2.join(code, pad.store.data.profiles);
+    expect(g2.view(code)?.typing).toBe(true);
+    expect(await g2.setTyping(code, false)).toBe(false); // not the maker
+    expect(await g1.setTyping(code, false)).toBe(true);
+    expect(g1.view(code)?.typing).toBe(false);
+    expect(await g2.say(code, 'q0', { kind: 'text', text: 'hello' })).toBe('typing-off');
+    expect(await g2.say(code, 'q0', { kind: 'sticker', sticker: 'heart' })).toBe('ok');
+    expect(g2.view(code)?.typing).toBe(false);
+    expect(await g1.setTyping(code, true)).toBe(true);
+    expect(await g2.say(code, 'q0', { kind: 'text', text: 'hello' })).toBe('ok');
   });
 
   it('a kid can leave; a crew that was ended lets everyone go', async () => {
