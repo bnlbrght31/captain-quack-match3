@@ -20,6 +20,8 @@ export const THRESHOLDS = {
   cascadeChamp: [3, 5, 7, 10, 15],
   /** Special items cleared, each kind its own badge (crates broken, bubbles popped, sand washed). */
   itemClearer: [10, 50, 200, 1_000, 5_000],
+  /** Squares painted (a paint level paints about 60 at a time, so these run higher). */
+  painter: [50, 250, 1_000, 5_000, 25_000],
   /** Weeks the kid's crew steered the Titanic past the iceberg. */
   icebergDodger: [1, 3, 6, 10, 20],
   /** Best free-play score. */

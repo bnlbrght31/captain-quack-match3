@@ -59,6 +59,15 @@ function cryingCow(): HTMLElement {
   );
 }
 
+/** The intro card's verb: Collect, Clear, Paint, or "Paint and clear" when a paint level has more to do. */
+function goalVerb(level: LevelDef): string {
+  const goal = level.goal;
+  if (goal.type === 'collect') return 'Collect';
+  if (goal.type !== 'items') return 'Goal';
+  if (!goal.items.includes('paint')) return 'Clear';
+  return goal.items.length === 1 ? 'Paint' : 'Paint and clear';
+}
+
 /** The goal in words and pictures, for the intro and "So close!" cards. */
 function goalPicture(level: LevelDef, run: LevelRun | null): HTMLElement {
   const goal = level.goal;
@@ -80,9 +89,9 @@ function goalPicture(level: LevelDef, run: LevelRun | null): HTMLElement {
         const g = counts?.[i];
         return h(
           'span',
-          { class: 'goal-big-item', 'aria-label': g ? `${g.have} of ${g.need} ${ITEM_NAME[item]}` : item === 'toy' ? `bring ${level.toys ?? 0} lost toys home` : `all the ${ITEM_NAME[item]}` },
+          { class: 'goal-big-item', 'aria-label': g ? `${g.have} of ${g.need} ${ITEM_NAME[item]}` : item === 'toy' ? `bring ${level.toys ?? 0} lost toys home` : item === 'paint' ? 'every square' : `all the ${ITEM_NAME[item]}` },
           h('span', { class: 'goal-item-icon big', html: itemSvg(item) }),
-          h('span', { class: 'goal-big-count' }, g ? `${g.have}/${g.need}` : item === 'toy' ? `×${level.toys ?? 0}` : 'all'),
+          h('span', { class: 'goal-big-count' }, g ? `${g.have}/${g.need}` : item === 'toy' ? `×${level.toys ?? 0}` : item === 'paint' ? 'every square' : 'all'),
         );
       }),
     );
@@ -285,7 +294,7 @@ export function levelScreen(app: App, profileId: string, levelId: number): Scree
       h('p', { class: 'level-number' }, `Level ${levelId}`),
       h('h2', { class: 'level-name' }, level.name ?? ''),
       starRow(best, 34),
-      h('p', { class: 'level-goal-title' }, level.goal.type === 'collect' ? 'Collect' : level.goal.type === 'items' ? 'Clear' : 'Goal'),
+      h('p', { class: 'level-goal-title' }, goalVerb(level)),
       goalPicture(level, null),
       h('p', { class: 'level-moves' }, `in ${level.moves} moves`),
       h(

@@ -4,11 +4,22 @@ import { levelPieceTypes, startLevel } from '../game/level';
 import { getLevel, LEVELS } from './index';
 
 describe('the levels in levels.json', () => {
-  it('has 60 levels numbered 1 to 60', () => {
-    expect(LEVELS).toHaveLength(60);
+  it('has 75 levels numbered 1 to 75', () => {
+    expect(LEVELS).toHaveLength(75);
     LEVELS.forEach((l, i) => expect(l.id).toBe(i + 1));
-    expect(getLevel(60)?.id).toBe(60);
-    expect(getLevel(61)).toBeUndefined();
+    expect(getLevel(75)?.id).toBe(75);
+    expect(getLevel(76)).toBeUndefined();
+  });
+
+  it('keeps paint for Paint Bay (61–75): every level there paints, and none has sand', () => {
+    for (const level of LEVELS) {
+      const paints = level.items?.some((r) => /[pP]/.test(r)) ?? false;
+      expect(paints, `level ${level.id}`).toBe(level.id >= 61);
+      if (paints) {
+        expect(level.goal.type === 'items' && level.goal.items.includes('paint')).toBe(true);
+        expect(level.items!.some((r) => /[sB]/.test(r))).toBe(false);
+      }
+    }
   });
 
   it('keeps lost toys and seaweed for the fifth sea (46–60)', () => {
@@ -18,7 +29,7 @@ describe('the levels in levels.json', () => {
     }
   });
 
-  it('puts items only in the new seas (31–60), each with an items goal it can meet', () => {
+  it('puts items only in the new seas (31–75), each with an items goal it can meet', () => {
     for (const level of LEVELS) {
       if (level.id <= 30) expect(level.items).toBeUndefined();
       else expect(level.goal.type).toBe('items');

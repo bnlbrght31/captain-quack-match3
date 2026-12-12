@@ -19,6 +19,7 @@ export interface ColorPiece {
   crate?: undefined;
   toy?: undefined;
   seaweed?: undefined;
+  paintCan?: undefined;
   /** Inside a soap bubble: can't be swapped, matched or moved until a hit pops the bubble. */
   bubble?: boolean;
 }
@@ -31,6 +32,7 @@ export interface BoosterPiece {
   bubble?: undefined;
   toy?: undefined;
   seaweed?: undefined;
+  paintCan?: undefined;
   booster: BoosterKind;
   /** Rockets only: which way they fly. */
   orientation?: Orientation;
@@ -44,6 +46,7 @@ export interface CratePiece {
   bubble?: undefined;
   toy?: undefined;
   seaweed?: undefined;
+  paintCan?: undefined;
   /** Layers left (1 cardboard, 2 wood, 3 wood with rope). */
   crate: number;
 }
@@ -56,6 +59,7 @@ export interface ToyPiece {
   bubble?: undefined;
   crate?: undefined;
   seaweed?: undefined;
+  paintCan?: undefined;
   toy: true;
 }
 
@@ -68,12 +72,28 @@ export interface SeaweedPiece {
   crate?: undefined;
   toy?: undefined;
   seaweed: true;
+  paintCan?: undefined;
 }
 
-export type Piece = ColorPiece | BoosterPiece | CratePiece | ToyPiece | SeaweedPiece;
+/** A paint can: solid like a crate; one hit bursts it and paints its whole row and column. */
+export interface PaintCanPiece {
+  id: number;
+  type?: undefined;
+  booster?: undefined;
+  bubble?: undefined;
+  crate?: undefined;
+  toy?: undefined;
+  seaweed?: undefined;
+  paintCan: true;
+}
 
-/** Items on the board (special-item levels): what a hit can knock, pop or wash. */
-export type ItemKind = 'crate' | 'bubble' | 'sand' | 'toy' | 'seaweed';
+export type Piece = ColorPiece | BoosterPiece | CratePiece | ToyPiece | SeaweedPiece | PaintCanPiece;
+
+/**
+ * Items on the board (special-item levels): what a hit can knock, pop or wash. `paint` is a
+ * square getting painted; `paintCan` is a paint can bursting.
+ */
+export type ItemKind = 'crate' | 'bubble' | 'sand' | 'toy' | 'seaweed' | 'paint' | 'paintCan';
 
 /** A board coordinate. Row 0 is the top row; col 0 is the left column. */
 export interface Pos {
@@ -99,6 +119,11 @@ export interface Board {
   nextId: number;
   /** Sand under some cells (item levels only): washed away by a match or blast on top. */
   sand?: boolean[][];
+  /**
+   * Paint levels: which squares are painted. Paint stays on its square (pieces fall over it)
+   * and spreads to every square of a match or blast that touches it. Missing = no paint level.
+   */
+  paint?: boolean[][];
   /** Lost-toy levels: how many more toys may still drop in from the top. */
   toysToSpawn?: number;
 }

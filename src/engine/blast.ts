@@ -75,6 +75,32 @@ export function washSand(board: Board, pos: Pos, hits: ItemHit[]): void {
 }
 
 /**
+ * Paint a square (paint levels only), recording the hit. Squares under crates stay bare: a
+ * crate has to be broken first. Already-painted squares are left alone, so each square is
+ * counted once.
+ */
+export function paintSquare(board: Board, pos: Pos, hits: ItemHit[]): void {
+  if (!board.paint || !board.playable[pos.row]?.[pos.col] || board.paint[pos.row][pos.col]) return;
+  if (board.cells[pos.row][pos.col]?.crate !== undefined) return;
+  board.paint[pos.row][pos.col] = true;
+  hits.push({ pos: { ...pos }, item: 'paint', left: 0 });
+}
+
+/** A paint can bursts: it's gone, and its square, row and column are painted. */
+function burstPaintCan(board: Board, pos: Pos, hits: ItemHit[]): void {
+  board.cells[pos.row][pos.col] = null;
+  hits.push({ pos: { ...pos }, item: 'paintCan', left: 0 });
+  paintSquare(board, pos, hits);
+  for (let col = 0; col < board.cols; col++) if (col !== pos.col) paintSquare(board, { row: pos.row, col }, hits);
+  for (let row = 0; row < board.rows; row++) if (row !== pos.row) paintSquare(board, { row, col: pos.col }, hits);
+}
+
+/** Whether any of these squares is painted. */
+export function touchesPaint(board: Board, cells: Pos[]): boolean {
+  return !!board.paint && cells.some((p) => board.paint![p.row]?.[p.col]);
+}
+
+/**
  * Hit whatever item is in a cell. Returns true if the cell held an item (crate or bubble),
  * in which case nothing is cleared there by this hit.
  */
@@ -97,6 +123,10 @@ export function hitItem(board: Board, pos: Pos, hits: ItemHit[]): boolean {
     hits.push({ pos: { ...pos }, item: 'seaweed', left: 0 });
     return true;
   }
+  if (piece.paintCan) {
+    burstPaintCan(board, pos, hits);
+    return true;
+  }
   // Lost toys can't be hit: nothing happens to them (they're collected at the bottom).
   return !!piece.toy;
 }
@@ -104,7 +134,7 @@ export function hitItem(board: Board, pos: Pos, hits: ItemHit[]): boolean {
 export interface BlastResult {
   /** The board with every cleared cell emptied (gravity hasn't run yet). */
   board: Board;
-  /** Items hit (crate layers, bubbles, sand). */
+  /** Items hit (crate layers, bubbles, sand, paint). */
   hits: ItemHit[];
   /** Wave 0 is the initial firing; wave n holds boosters caught by wave n-1. */
   waves: FireEvent[][];
@@ -237,7 +267,8 @@ export function runBlast(
             (items.includes('crate') && piece?.crate !== undefined) ||
             (items.includes('bubble') && !!piece?.bubble) ||
             (items.includes('seaweed') && !!piece?.seaweed) ||
-            (items.includes('sand') && !!work.sand?.[p.row][p.col] && !!piece?.type)
+            (items.includes('sand') && !!work.sand?.[p.row][p.col] && !!piece?.type) ||
+            (items.includes('paint') && (!!piece?.paintCan || (!!piece?.type && !!work.paint && !work.paint[p.row][p.col])))
           );
         })
       : [];
@@ -312,12 +343,17 @@ export function runBlast(
         eventCleared.push(own); // the booster itself goes with its own blast
         consumedCleared.delete(key(act.origin, work.cols));
       }
+      // Paint levels: a blast that covers any painted square (or fires from one) paints all of
+      // it, except squares that held a crate (they have to be broken first).
+      const spreads = touchesPaint(work, [act.origin, ...area]);
+      const crates = spreads ? new Set(area.filter((p) => work.cells[p.row][p.col]?.crate !== undefined).map((p) => key(p, work.cols))) : null;
       for (const pos of area) {
         const c = remove(pos);
         if (!c) continue;
         eventCleared.push(c);
         if (c.piece.booster) next.push(activationFor(c.piece, pos));
       }
+      if (crates) for (const pos of [act.origin, ...area]) if (!crates.has(key(pos, work.cols))) paintSquare(work, pos, hits);
       wave.push({
         kind: act.kind,
         origin: act.origin,

@@ -285,6 +285,17 @@ body {
     inset 0 calc(var(--cell) * -0.06) 0 rgba(150, 95, 25, 0.25);
 }
 
+/* Paint: a bold violet coat over the whole slot, with a glossy highlight, showing around the
+   round piece. Unpainted slots stay pale, so what's left to paint is easy to spot. */
+.cell.painted::before {
+  background:
+    radial-gradient(ellipse at 28% 22%, rgba(255, 255, 255, 0.5) 0 14%, transparent 15%),
+    linear-gradient(160deg, #be8cff 0%, #a35cff 55%, #8a45f0 100%);
+  box-shadow:
+    inset 0 0 0 calc(var(--cell) * 0.035) #7438db,
+    inset 0 calc(var(--cell) * -0.06) 0 rgba(60, 20, 120, 0.25);
+}
+
 .tile.item-tile {
   background: none;
   box-shadow: none;
@@ -2327,6 +2338,10 @@ body {
 
 .map-section-5 .map-node {
   background: #2e8c6a;
+}
+
+.map-section-6 .map-node {
+  background: #b8439a;
 }
 
 /* Finished stops keep their sea's color (stars show underneath); only the next one glows yellow. */

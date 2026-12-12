@@ -57,8 +57,8 @@ describe('playing a level', () => {
     state: { board: parseBoard(['CCWD', 'WMCM', 'MDWC', 'DWMD']), score: 0, movesMade: 0 },
     movesLeft: 10,
     collected: {},
-    itemsTotal: { crate: 0, bubble: 0, sand: 0, toy: 0, seaweed: 0 },
-    itemsCleared: { crate: 0, bubble: 0, sand: 0, toy: 0, seaweed: 0 },
+    itemsTotal: { crate: 0, bubble: 0, sand: 0, toy: 0, seaweed: 0, paint: 0, paintCan: 0 },
+    itemsCleared: { crate: 0, bubble: 0, sand: 0, toy: 0, seaweed: 0, paint: 0, paintCan: 0 },
   });
 
   it('counts cleared pieces toward the goal and uses a move', () => {
@@ -211,5 +211,43 @@ describe('parseLevels', () => {
     ).toThrow(/isn't on this board/);
     expect(() => parseLevels([ok({ stars: [900, 500] })])).toThrow(/3rd-star/);
     expect(() => parseLevels([ok({ goal: { type: 'score', score: 600 }, stars: [500, 900] })])).toThrow(/above the goal/);
+  });
+});
+
+describe('paint levels', () => {
+  const paint: LevelDef = {
+    id: 1,
+    moves: 20,
+    shape: ['#.....', '......', '......', '......', '......', '.....#'],
+    pieces: 5,
+    goal: { type: 'items', items: ['paint'] },
+    stars: [500, 900],
+    items: ['......', '..p...', '......', '...1..', '......', 'P.....'],
+  };
+
+  it('needs every square that can hold a piece painted (holes left out), counting squares painted from the start', () => {
+    const run = startLevel(paint, createRng(5));
+    expect(run.state.board.paint).toBeDefined();
+    expect(run.itemsTotal.paint).toBe(34); // 36 squares, 2 holes
+    expect(run.itemsCleared.paint).toBe(1);
+    expect(goalItems(run)).toEqual([{ item: 'paint', have: 1, need: 34 }]);
+  });
+
+  it('counts each square once as it gets painted', () => {
+    // A hand-made board: (1, 0) is painted; swapping (1, 2)↔(2, 2) makes C C C on row 1.
+    const run: LevelRun = {
+      ...startLevel(paint, createRng(5)),
+      state: { board: parseBoard(['WNMB', 'CCDW', 'MNCB', 'DBWN'], undefined, undefined, ['....', 'p...', '....', '....']), score: 0, movesMade: 0 },
+      itemsTotal: { crate: 0, bubble: 0, sand: 0, toy: 0, seaweed: 0, paint: 16, paintCan: 0 },
+      itemsCleared: { crate: 0, bubble: 0, sand: 0, toy: 0, seaweed: 0, paint: 1, paintCan: 0 },
+    };
+    const next = applyLevelMove(run, accepted(makeMove(run.state, { row: 1, col: 2 }, { row: 2, col: 2 }, createRng(1))));
+    expect(next.itemsCleared.paint).toBe(next.state.board.paint!.flat().filter(Boolean).length);
+    expect(next.itemsCleared.paint).toBeGreaterThanOrEqual(3);
+  });
+
+  it('a paint goal needs a paint can or a painted square', () => {
+    expect(parseLevels([paint])).toHaveLength(1);
+    expect(() => parseLevels([{ ...paint, items: ['......', '......', '......', '...1..', '......', '......'] }])).toThrow(/needs paint/);
   });
 });

@@ -14,7 +14,8 @@ import {
   type Rng,
 } from '../engine';
 
-export const ITEM_KINDS: readonly ItemKind[] = ['crate', 'bubble', 'sand', 'toy', 'seaweed'];
+/** Items a level's goal can ask for (`paint`: paint every square that can hold a piece). */
+export const ITEM_KINDS: readonly ItemKind[] = ['crate', 'bubble', 'sand', 'toy', 'seaweed', 'paint'];
 
 export type Goal =
   | { type: 'collect'; targets: { piece: PieceType; count: number }[] }
@@ -29,7 +30,8 @@ export type Goal =
  * - `stars`: the scores for the 2nd and 3rd star. Finishing the goal earns the 1st.
  * - `items` (item levels): rows the same size as the shape, one letter per cell:
  *   `.` none, `1`–`3` a crate with that many layers, `b` a bubble, `s` sand, `B` a bubble on sand,
- *   `t` a lost toy, `g` seaweed.
+ *   `t` a lost toy, `g` seaweed, `p` a paint can, `P` a square painted from the start.
+ *   A paint can or painted square makes it a paint level: the paint goal counts every playable square.
  * - `toys` (lost-toy levels): how many toys to bring home in all (more drop in from the top).
  */
 export interface LevelDef {
@@ -62,12 +64,12 @@ export interface GoalItem {
   need: number;
 }
 
-const noItems = (): Record<ItemKind, number> => ({ crate: 0, bubble: 0, sand: 0, toy: 0, seaweed: 0 });
+const noItems = (): Record<ItemKind, number> => ({ crate: 0, bubble: 0, sand: 0, toy: 0, seaweed: 0, paint: 0, paintCan: 0 });
 
 /** The items a level's grid places. */
 export function levelItems(level: LevelDef): BoardItems | null {
   if (!level.items) return null;
-  const items: Required<BoardItems> = { crates: [], bubbles: [], sand: [], toys: [], seaweed: [], toysToSpawn: 0 };
+  const items: Required<BoardItems> = { crates: [], bubbles: [], sand: [], toys: [], seaweed: [], paintCans: [], painted: [], toysToSpawn: 0 };
   level.items.forEach((line, row) =>
     [...line].forEach((ch, col) => {
       const pos = { row, col };
@@ -76,6 +78,8 @@ export function levelItems(level: LevelDef): BoardItems | null {
       if (ch === 's' || ch === 'B') items.sand.push(pos);
       if (ch === 't') items.toys.push(pos);
       if (ch === 'g') items.seaweed.push(pos);
+      if (ch === 'p') items.paintCans.push(pos);
+      if (ch === 'P') items.painted.push(pos);
     }),
   );
   items.toysToSpawn = Math.max(0, (level.toys ?? 0) - items.toys.length);
@@ -105,8 +109,15 @@ export function startLevel(level: LevelDef, rng: Rng): LevelRun {
     itemsTotal.sand = items.sand?.length ?? 0;
     itemsTotal.toy = level.toys ?? 0;
     itemsTotal.seaweed = items.seaweed?.length ?? 0;
+    itemsTotal.paintCan = items.paintCans?.length ?? 0;
   }
-  return { level, state: { board, score: 0, movesMade: 0 }, movesLeft: level.moves, collected: {}, itemsTotal, itemsCleared: noItems() };
+  const itemsCleared = noItems();
+  if (board.paint) {
+    // Every square that can hold a piece needs paint; some may start painted.
+    itemsTotal.paint = board.playable.flat().filter(Boolean).length;
+    itemsCleared.paint = board.paint.flat().filter(Boolean).length;
+  }
+  return { level, state: { board, score: 0, movesMade: 0 }, movesLeft: level.moves, collected: {}, itemsTotal, itemsCleared };
 }
 
 /** Every character piece a move removed, by type (rainbow-converted pieces count as theirs). */
@@ -222,8 +233,8 @@ export function parseLevels(data: unknown): LevelDef[] {
     if (l.items !== undefined) {
       const { rows, cols } = levelShape(level);
       const grid = l.items;
-      if (!Array.isArray(grid) || grid.length !== rows || !grid.every((r) => typeof r === 'string' && r.length === cols && /^[.123bsBtg]+$/.test(r))) {
-        fail('items must be rows the size of the shape, using . 1 2 3 b s B t g');
+      if (!Array.isArray(grid) || grid.length !== rows || !grid.every((r) => typeof r === 'string' && r.length === cols && /^[.123bsBtgpP]+$/.test(r))) {
+        fail('items must be rows the size of the shape, using . 1 2 3 b s B t g p P');
       }
       (grid as string[]).forEach((r, row) =>
         [...r].forEach((ch, col) => {
@@ -234,7 +245,7 @@ export function parseLevels(data: unknown): LevelDef[] {
     if (goal!.type === 'items') {
       const kinds = goal!.items;
       if (!Array.isArray(kinds) || kinds.length === 0 || !kinds.every((k) => (ITEM_KINDS as readonly unknown[]).includes(k))) {
-        fail('an items goal needs a list of crate, bubble or sand');
+        fail('an items goal needs a list of crate, bubble, sand, toy, seaweed or paint');
       }
       const placed = levelItems(level);
       for (const k of kinds as ItemKind[]) {
@@ -243,6 +254,7 @@ export function parseLevels(data: unknown): LevelDef[] {
           : k === 'bubble' ? placed?.bubbles?.length
           : k === 'sand' ? placed?.sand?.length
           : k === 'seaweed' ? placed?.seaweed?.length
+          : k === 'paint' ? (placed?.paintCans?.length ?? 0) + (placed?.painted?.length ?? 0)
           : level.toys;
         if (!n) fail(`the goal needs ${k} but the level has none`);
       }

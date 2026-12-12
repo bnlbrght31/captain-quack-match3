@@ -1,4 +1,4 @@
-// The 30 level designs: shape, pieces and goal. Move limits and star scores are NOT set here;
+// The level designs: shape, pieces and goal. Move limits and star scores are NOT set here;
 // tools/calibrate.ts plays every level with bots and fills them in, then writes
 // src/levels/levels.json. Run: npm run levels
 //
@@ -15,6 +15,7 @@ const S = {
   plus: ['##....##', '##....##', '........', '........', '........', '........', '##....##', '##....##'],
   stripes: ['........', '.#....#.', '........', '........', '........', '........', '.#....#.', '........'],
   hourglass: ['........', '#......#', '##....##', '###..###', '###..###', '##....##', '#......#', '........'],
+  ring7: ['.......', '.......', '.......', '...#...', '.......', '.......', '.......'],
   anchor: ['###..###', '###..###', '........', '###..###', '###..###', '#..##..#', '#......#', '##....##'],
 };
 
@@ -218,4 +219,38 @@ export const DESIGNS = [
     items: ['........', '........', '..g..g..', '........', '........', '.ss..ss.', '.ss..ss.', '........'] },
   { name: 'Grand Voyage', tier: 'expert', shape: S.full, pieces: 6, goal: items('toy', 'seaweed', 'crate'), toys: 4,
     items: ['........', '..t..t..', '.1....1.', '...g....', '........', '.1....1.', '........', '........'] },
+  // ---- 61–75: Paint Bay. Paint every square that can hold a piece. 'p' a paint can (one hit
+  // bursts it and paints its row and column), 'P' a square painted from the start. A match or
+  // blast touching paint paints all of its squares; crates must break before their square
+  // takes paint. No sand on paint levels.
+  { name: 'Splash!', tier: 'medium', shape: S.six, pieces: 4, goal: items('paint'),
+    items: ['......', '......', '..p...', '......', '......', '......'] },
+  { name: 'Fresh Coat', tier: 'medium', shape: S.six, pieces: 4, goal: items('paint'),
+    items: ['......', '.p....', '......', '......', '....p.', '......'] },
+  { name: 'Purple Rain', tier: 'medium', shape: S.seven, pieces: 5, goal: items('paint'),
+    items: ['P......', '.p.....', '.......', '...p...', '.......', '.....p.', '......P'] },
+  { name: 'Paint the Deck', tier: 'hard', shape: S.ship, pieces: 4, goal: items('paint'),
+    items: ['........', '..p..p..', '........', '........', '...p....', '........', '........'] },
+  { name: 'Wet Paint', tier: 'hard', shape: S.seven, pieces: 5, goal: items('paint', 'bubble'),
+    items: ['.b...b.', '..p....', '.......', '...p...', '.......', '....p..', '.b...b.'] },
+  { name: 'Brush Strokes', tier: 'hard', shape: S.diamond, pieces: 5, goal: items('paint'),
+    items: ['........', '........', '..p.....', '........', '........', '.....p..', '........', '........'] },
+  { name: 'Crate Painters', tier: 'hard', shape: S.seven, pieces: 5, goal: items('paint', 'crate'),
+    items: ['.......', '..p....', '.1...1.', '...p...', '.1...1.', '....p..', '.......'] },
+  { name: 'Painted Heart', tier: 'hard', shape: S.heart, pieces: 5, goal: items('paint'),
+    items: ['........', '..p..p..', '........', '........', '...p....', '........', '........'] },
+  { name: 'Kelp Paint', tier: 'expert', shape: S.seven, pieces: 5, goal: items('paint'),
+    items: ['.......', '....p..', '.p.....', '.......', '.....p.', '..g....', '..g....'] },
+  { name: 'Masterpiece', tier: 'expert', shape: S.plus, pieces: 5, goal: items('paint'),
+    items: ['........', '...p....', '........', '......p.', '.p......', '........', '....p...', '........'] },
+  { name: 'Rocky Canvas', tier: 'expert', shape: S.seven, pieces: 5, goal: items('paint', 'crate'),
+    items: ['.......', '.2...2.', '...p...', '.......', '.p...p.', '.2...2.', '.......'] },
+  { name: 'Bubble Paint', tier: 'expert', shape: S.corners, pieces: 6, goal: items('paint', 'bubble'),
+    items: ['........', '..b..b..', '......p.', '...p....', '....p...', '.p......', '..b..b..', '........'] },
+  { name: 'Paint Ring', tier: 'expert', shape: S.ring7, pieces: 5, goal: items('paint'),
+    items: ['.......', '.p...p.', '.......', '.......', '.......', '.p...p.', '.......'] },
+  { name: 'Painted Boats', tier: 'expert', shape: S.seven, pieces: 5, goal: items('paint', 'toy'), toys: 3,
+    items: ['.......', '..t.t..', '.......', '...p...', '.......', '.p...p.', '.......'] },
+  { name: 'Grand Gallery', tier: 'expert', shape: S.full, pieces: 5, goal: items('paint', 'crate'),
+    items: ['....p...', '.b....b.', '..1..1.p', '...p....', '....p...', '..1..1..', '.b..g.b.', '.p......'] },
 ];

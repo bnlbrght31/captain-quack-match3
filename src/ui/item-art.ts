@@ -49,8 +49,35 @@ const SAND_SVG = `<svg viewBox="0 0 100 100" aria-hidden="true">
   <path d="M58 40 l8 -6 l8 6 l-8 6z" fill="#FF9F80"/>
 </svg>`;
 
+/** The paint colors: one bold violet, so painted squares stand out from the pastel tiles. */
+export const PAINT = { main: '#A35CFF', dark: '#7438DB', light: '#D2B0FF' };
+
+/** A paint can: a silver pail brimming with violet paint, a drip running down its side. */
+export const PAINT_CAN_SVG = `<svg viewBox="0 0 100 100" aria-hidden="true">
+  <path d="M22 34 Q50 2 78 34" stroke="#8A97A8" stroke-width="5" fill="none" stroke-linecap="round"/>
+  <path d="M18 34 H82 L76 88 Q50 96 24 88 Z" fill="#C9D3DE"/>
+  <path d="M18 34 H82 L80 50 H20 Z" fill="#E6ECF2"/>
+  <path d="M30 50 H72 L69 76 H33 Z" fill="${PAINT.main}"/>
+  <path d="M38 58 l6 -4 l6 4 l6 -4 l6 4" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <ellipse cx="50" cy="34" rx="32" ry="9" fill="${PAINT.dark}"/>
+  <ellipse cx="50" cy="33" rx="28" ry="6.5" fill="${PAINT.main}"/>
+  <ellipse cx="42" cy="31.5" rx="9" ry="2.2" fill="${PAINT.light}" opacity="0.9"/>
+  <path d="M74 36 Q77 46 74 54 Q71 58 70 52 Q69 44 66 38 Z" fill="${PAINT.main}"/>
+  <path d="M24 88 Q50 96 76 88" stroke="#8A97A8" stroke-width="3" fill="none"/>
+</svg>`;
+
+/** A painted square with a fresh drip (for the goal strip and the painting badge). */
+const PAINT_SVG = `<svg viewBox="0 0 100 100" aria-hidden="true">
+  <rect x="6" y="6" width="88" height="88" rx="16" fill="${PAINT.main}"/>
+  <path d="M6 30 Q6 6 30 6 H70 Q94 6 94 30 V40 Q86 46 80 40 Q74 56 66 44 Q58 38 50 46 Q42 60 34 46 Q26 38 18 46 Q10 50 6 42 Z" fill="${PAINT.light}" opacity="0.55"/>
+  <path d="M74 52 Q78 70 74 80 Q70 84 69 78 Q68 66 70 54 Z" fill="${PAINT.dark}"/>
+  <ellipse cx="32" cy="22" rx="12" ry="4" fill="#fff" opacity="0.6"/>
+</svg>`;
+
 /** The item's picture for goals. */
 export function itemSvg(kind: ItemKind): string {
+  if (kind === 'paint') return PAINT_SVG;
+  if (kind === 'paintCan') return PAINT_CAN_SVG;
   if (kind === 'crate') return crateSvg(2);
   if (kind === 'toy') return TOY_SVG;
   if (kind === 'seaweed') return SEAWEED_SVG;
@@ -64,6 +91,8 @@ export const ITEM_NAME: Record<ItemKind, string> = {
   sand: 'sand',
   toy: 'lost toys',
   seaweed: 'seaweed',
+  paint: 'squares to paint',
+  paintCan: 'paint cans',
 };
 
 /** A little toy sailboat: falls like a piece, never matches. */

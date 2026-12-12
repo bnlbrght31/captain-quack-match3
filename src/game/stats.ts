@@ -11,9 +11,15 @@ export interface Stats {
   levelWins: number;
   starsEarned: number;
   threeStarWins: number;
-  /** Special items cleared: crates broken, bubbles popped, sand washed away. */
-  items: { crate: number; bubble: number; sand: number; toy: number; seaweed: number };
+  /** Special items cleared: crates broken, bubbles popped, sand washed away, squares painted… */
+  items: Record<StatItem, number>;
 }
+
+/** The items counted for badges (paint cans aren't: the squares they paint are). */
+export const STAT_ITEMS = ['crate', 'bubble', 'sand', 'toy', 'seaweed', 'paint'] as const;
+export type StatItem = (typeof STAT_ITEMS)[number];
+const isStatItem = (k: string): k is StatItem => (STAT_ITEMS as readonly string[]).includes(k);
+const noStatItems = () => Object.fromEntries(STAT_ITEMS.map((k) => [k, 0])) as Record<StatItem, number>;
 
 export function emptyStats(): Stats {
   return {
@@ -24,7 +30,7 @@ export function emptyStats(): Stats {
     levelWins: 0,
     starsEarned: 0,
     threeStarWins: 0,
-    items: { crate: 0, bubble: 0, sand: 0, toy: 0, seaweed: 0 },
+    items: noStatItems(),
   };
 }
 
@@ -38,7 +44,7 @@ export function addMove(stats: Stats, result: Extract<MoveResult, { accepted: tr
   const boostersMade = { ...stats.boostersMade };
   for (const step of result.steps) for (const made of step.created) boostersMade[made.piece.booster]++;
   const items = { ...stats.items };
-  for (const step of result.steps) for (const hit of step.hits ?? []) if (hit.left === 0) items[hit.item]++;
+  for (const step of result.steps) for (const hit of step.hits ?? []) if (hit.left === 0 && isStatItem(hit.item)) items[hit.item]++;
   return {
     ...stats,
     items,
@@ -76,7 +82,7 @@ export function parseStats(x: unknown): Stats | null {
   base.starsEarned = count(s.starsEarned);
   base.threeStarWins = count(s.threeStarWins);
   const items = (s.items ?? {}) as Record<string, unknown>;
-  base.items = { crate: count(items.crate), bubble: count(items.bubble), sand: count(items.sand), toy: count(items.toy), seaweed: count(items.seaweed) };
+  for (const k of STAT_ITEMS) base.items[k] = count(items[k]);
   return base;
 }
 
@@ -95,13 +101,7 @@ function combine(a: Stats, b: Stats, how: 'sum' | 'max'): Stats {
   out.levelWins = f(a.levelWins, b.levelWins);
   out.starsEarned = f(a.starsEarned, b.starsEarned);
   out.threeStarWins = f(a.threeStarWins, b.threeStarWins);
-  out.items = {
-    crate: f(a.items.crate, b.items.crate),
-    bubble: f(a.items.bubble, b.items.bubble),
-    sand: f(a.items.sand, b.items.sand),
-    toy: f(a.items.toy, b.items.toy),
-    seaweed: f(a.items.seaweed, b.items.seaweed),
-  };
+  for (const k of STAT_ITEMS) out.items[k] = f(a.items[k], b.items[k]);
   return out;
 }
 

@@ -355,13 +355,13 @@ export class GameController {
     await this.playHits(step);
   }
 
-  /** Crates knocked, bubbles popped, sand washed: each with its own sound. */
+  /** Crates knocked, bubbles popped, sand washed, paint spread: each with its own sound. */
   private async playHits(step: CascadeStep): Promise<void> {
     const hits = step.hits ?? [];
     if (hits.length === 0) return;
     if (hits.some((h) => h.item === 'crate')) this.sfx.knock(hits.some((h) => h.item === 'crate' && h.left === 0));
     if (hits.some((h) => h.item === 'bubble')) this.sfx.bubble();
-    if (hits.some((h) => h.item === 'sand' || h.item === 'seaweed')) this.sfx.splash();
+    if (hits.some((h) => h.item === 'sand' || h.item === 'seaweed' || h.item === 'paint' || h.item === 'paintCan')) this.sfx.splash();
     if (hits.some((h) => h.item === 'toy')) this.sfx.toyHome();
     await this.view.hitItems(hits);
   }

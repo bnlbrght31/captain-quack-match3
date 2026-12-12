@@ -7,7 +7,7 @@ export type BadgeIcon =
   | { piece: PieceType }
   | { booster: BoosterKind }
   | { glyph: 'flag' | 'star' | 'stars3' | 'combo' | 'cascade' | 'waves' | 'iceberg' }
-  | { item: 'crate' | 'bubble' | 'sand' };
+  | { item: 'crate' | 'bubble' | 'sand' | 'paint' };
 
 export interface AchievementDef {
   id: string;
@@ -127,6 +127,14 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     icon: { item: 'sand' },
     thresholds: THRESHOLDS.itemClearer,
     value: (p) => p.stats.items.sand,
+  },
+  {
+    id: 'master-painter',
+    name: 'Master Painter',
+    counts: 'squares painted',
+    icon: { item: 'paint' },
+    thresholds: THRESHOLDS.painter,
+    value: (p) => p.stats.items.paint,
   },
   {
     id: 'iceberg-dodger',

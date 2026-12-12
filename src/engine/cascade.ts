@@ -1,4 +1,4 @@
-import { hitItem, runBlast, washSand, type Activation, type BlastOptions, type ClearedPiece, type FireEvent, type ItemHit } from './blast';
+import { hitItem, paintSquare, runBlast, touchesPaint, washSand, type Activation, type BlastOptions, type ClearedPiece, type FireEvent, type ItemHit } from './blast';
 import { cloneBoard } from './board';
 import { boosterCell, boosterForGroup } from './boosters';
 import type { Conversion } from './combos';
@@ -28,7 +28,7 @@ export interface CascadeStep {
   conversions: Conversion[];
   fires: FireEvent[][];
   cleared: ClearedPiece[];
-  /** Items hit this step: crate layers knocked off, bubbles popped, sand washed away. */
+  /** Items hit this step: crate layers knocked off, bubbles popped, sand washed away, squares painted. */
   hits: ItemHit[];
   points: number;
   falls: Fall[];
@@ -68,7 +68,8 @@ export function clearCells(board: Board, cells: Pos[]): { board: Board; cleared:
 
 /**
  * Clear matches, leaving a booster behind for every match bigger than 3. Each match also
- * washes the sand under it and hits every crate or bubble next to it (once per step).
+ * washes the sand under it, paints all its squares if any of them is painted, and hits every
+ * crate, bubble, seaweed or paint can next to it (once per step).
  */
 export function clearMatches(
   board: Board,
@@ -78,6 +79,19 @@ export function clearMatches(
   const { board: next, cleared } = clearCells(board, matches.flatMap((m) => m.cells));
   const hits: ItemHit[] = [];
   for (const c of cleared) washSand(next, c.pos, hits);
+  if (next.paint) {
+    // Paint spreads through a whole match; matches sharing a square pass it along too.
+    const painted = new Set<MatchGroup>();
+    for (let spread = true; spread; ) {
+      spread = false;
+      for (const group of matches) {
+        if (painted.has(group) || !touchesPaint(next, group.cells)) continue;
+        painted.add(group);
+        for (const pos of group.cells) paintSquare(next, pos, hits);
+        spread = true;
+      }
+    }
+  }
   const hitCells = new Set<number>();
   for (const c of cleared) {
     for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
@@ -85,7 +99,7 @@ export function clearMatches(
       const col = c.pos.col + dc;
       if (r < 0 || r >= next.rows || col < 0 || col >= next.cols || hitCells.has(r * next.cols + col)) continue;
       const p = next.cells[r][col];
-      if (p && (p.crate !== undefined || p.bubble || p.seaweed)) {
+      if (p && (p.crate !== undefined || p.bubble || p.seaweed || p.paintCan)) {
         hitCells.add(r * next.cols + col);
         hitItem(next, { row: r, col }, hits);
       }

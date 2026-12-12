@@ -18,7 +18,7 @@ import { PIECE_NAME, POP_COLOR, TILE_TINT, pieceUrl, type Frame } from './assets
 import { BOOSTER_NAME, boosterSvg } from './booster-art';
 import { Particles } from './particles';
 import { toolSvg } from './tool-art';
-import { BUBBLE_SVG, crateSvg, SEAWEED_SVG, TOY_SVG } from './item-art';
+import { BUBBLE_SVG, crateSvg, PAINT, PAINT_CAN_SVG, SEAWEED_SVG, TOY_SVG } from './item-art';
 import { TIMING } from './timing';
 
 interface PieceEl {
@@ -147,6 +147,7 @@ export class BoardView {
     for (const [k, c] of this.cellEls) {
       const sandy = !!board.sand?.[Math.floor(k / board.cols)]?.[k % board.cols];
       c.classList.toggle('sand', sandy);
+      c.classList.toggle('painted', !!board.paint?.[Math.floor(k / board.cols)]?.[k % board.cols]);
     }
     for (const p of this.pieces.values()) p.el.classList.toggle('on-sand', !!board.sand?.[p.pos.row]?.[p.pos.col]);
     for (const [id, p] of this.pieces) {
@@ -170,6 +171,11 @@ export class BoardView {
       tile.innerHTML = piece.toy ? TOY_SVG : SEAWEED_SVG;
       tile.setAttribute('role', 'img');
       tile.setAttribute('aria-label', piece.toy ? 'Lost toy boat' : 'Seaweed');
+    } else if (piece.paintCan) {
+      tile.className = 'tile item-tile paint-can';
+      tile.innerHTML = PAINT_CAN_SVG;
+      tile.setAttribute('role', 'img');
+      tile.setAttribute('aria-label', 'Paint can');
     } else if (piece.crate !== undefined) {
       tile.className = 'tile crate';
       tile.innerHTML = crateSvg(piece.crate);
@@ -180,7 +186,7 @@ export class BoardView {
       tile.innerHTML = boosterSvg(piece.booster, piece.orientation);
       tile.setAttribute('role', 'img');
       tile.setAttribute('aria-label', BOOSTER_NAME[piece.booster]);
-    } else {
+    } else if (piece.type) {
       tile.className = 'tile';
       tile.style.background = TILE_TINT[piece.type];
       img = document.createElement('img');
@@ -233,9 +239,23 @@ export class BoardView {
    */
   async hitItems(hits: ItemHit[]): Promise<void> {
     if (hits.length === 0) return;
+    // Paint from a bursting can runs out along its row and column, nearest squares first.
+    const cans = hits.filter((h) => h.item === 'paintCan').map((h) => h.pos);
+    const paintDelay = (pos: Pos) => {
+      const d = cans.map((c) => (c.row === pos.row || c.col === pos.col ? Math.abs(c.row - pos.row) + Math.abs(c.col - pos.col) : Infinity));
+      const near = Math.min(...d);
+      return Number.isFinite(near) ? 120 + near * 45 : 0;
+    };
     await Promise.all(
       hits.map(async (hit) => {
         const { x, y } = this.center(hit.pos);
+        if (hit.item === 'paint') {
+          await wait(paintDelay(hit.pos));
+          const c = this.cellEls.get(hit.pos.row * this.cols + hit.pos.col);
+          c?.classList.add('painted');
+          if (c) await done(c.animate([{ filter: 'brightness(1.6)' }, { filter: 'brightness(1)' }], { duration: 260, easing: 'ease-out' }));
+          return;
+        }
         if (hit.item === 'sand') {
           const c = this.cellEls.get(hit.pos.row * this.cols + hit.pos.col);
           c?.classList.remove('sand');
@@ -249,6 +269,13 @@ export class BoardView {
           // Home! The boat sails down off the board.
           await done(p.el.animate([{ transform: this.transform(hit.pos), opacity: 1 }, { transform: `${this.transform({ row: hit.pos.row + 1.2, col: hit.pos.col })} rotate(12deg)`, opacity: 0 }], { duration: 420, easing: 'ease-in' }));
           this.particles.burst(x, y, '#FFD21F', this.cell, 14);
+          p.el.remove();
+          this.pieces.delete(p.piece.id);
+          return;
+        }
+        if (hit.item === 'paintCan') {
+          this.particles.burst(x, y, PAINT.main, this.cell, 22);
+          await done(p.tile.animate([{ transform: 'scale(1) rotate(0)', opacity: 1 }, { transform: 'scale(1.3) rotate(-12deg)', opacity: 1, offset: 0.5 }, { transform: 'scale(0.2) rotate(20deg)', opacity: 0 }], { duration: 300, easing: 'ease-in' }));
           p.el.remove();
           this.pieces.delete(p.piece.id);
           return;

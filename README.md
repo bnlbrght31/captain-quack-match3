@@ -16,8 +16,10 @@ Safari, so players made while trying the game in Safari won't appear in the inst
 
 ## What's in the game
 
-- **Levels:** 60 levels across five seas (Toy Bay adds toy crates, soap bubbles and sand; Kelp
-  Reef adds lost toy boats to steer home and seaweed that grows), with 1–3 stars, the Captain's bonus, and a crying
+- **Levels:** 75 levels across six seas (Toy Bay adds toy crates, soap bubbles and sand; Kelp
+  Reef adds lost toy boats to steer home and seaweed that grows; Paint Bay asks you to paint every
+  square: burst a paint can to paint its row and column, then any match or blast touching paint
+  paints all its squares, though crates must break first), with 1–3 stars, the Captain's bonus, and a crying
   cow when you run out of moves. Levels 1–10 are gentle enough for a 5-year-old. After five
   failed tries on a level, the kid can skip it and come back for stars later.
 - **Booster panel (levels only):** pick axe (one cell), rocket (a row), anchor (a column) and
@@ -84,6 +86,6 @@ with the Web Audio API.
 - `src/engine/`: the pure game engine (board, matching, gravity, boosters, combos, scoring). No DOM.
 - `src/game/`: rules on top of it: levels, saving, stats, achievements, the Minute Rush clock.
 - `src/ui/`: rendering, input, animation, sound and screens.
-- `src/levels/levels.json`: the 30 levels.
+- `src/levels/levels.json`: the 75 levels.
 - `src/pwa/`: the offline service worker and its registration.
 - `tools/`: art rendering and level calibration.

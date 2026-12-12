@@ -80,6 +80,9 @@ export interface BoardItems {
   sand?: Pos[];
   toys?: Pos[];
   seaweed?: Pos[];
+  /** Paint levels: the paint cans, and squares painted from the start. Either makes it a paint board. */
+  paintCans?: Pos[];
+  painted?: Pos[];
   /** Lost toys still to drop in from the top during the level. */
   toysToSpawn?: number;
 }
@@ -99,6 +102,11 @@ export function createItemBoard(rng: Rng, options: NewBoardOptions, items: Board
     for (const { pos, layers } of items.crates ?? []) template.cells[pos.row][pos.col] = { id: template.nextId++, crate: layers };
     for (const pos of items.toys ?? []) template.cells[pos.row][pos.col] = { id: template.nextId++, toy: true };
     for (const pos of items.seaweed ?? []) template.cells[pos.row][pos.col] = { id: template.nextId++, seaweed: true };
+    for (const pos of items.paintCans ?? []) template.cells[pos.row][pos.col] = { id: template.nextId++, paintCan: true };
+    if (items.paintCans?.length || items.painted?.length) {
+      template.paint = template.cells.map((row) => row.map(() => false));
+      for (const p of items.painted ?? []) template.paint[p.row][p.col] = true;
+    }
     if (items.toysToSpawn) template.toysToSpawn = items.toysToSpawn;
     if (items.sand?.length) {
       template.sand = template.cells.map((row) => row.map(() => false));
