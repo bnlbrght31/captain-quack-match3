@@ -1,0 +1,82 @@
+import type { App } from '../../app';
+import { getProfile, saveFreePlay } from '../../game/save';
+import { h, type Screen } from '../dom';
+import { ICONS } from '../icons';
+import { avatar, confirmDialog, formatScore, muteButton } from '../widgets';
+
+/** A kid's home: pick Free Play, Minute Rush or the Top 10. */
+export function homeScreen(app: App, profileId: string): Screen {
+  const profile = getProfile(app.store.data, profileId);
+  if (!profile) {
+    window.setTimeout(() => app.showProfiles());
+    return { el: h('div') };
+  }
+
+  const newBoard = async () => {
+    const yes = await confirmDialog('Start a new board? This game’s score will go away.', 'New board', 'Keep playing');
+    if (!yes) return;
+    app.store.update((s) => saveFreePlay(s, profileId, null));
+    app.showPlay(profileId, 'free');
+  };
+
+  const card = (icon: string, title: string, text: string, best: string | null, ...buttons: HTMLElement[]) =>
+    h(
+      'section',
+      { class: 'mode-card' },
+      h('span', { class: 'mode-icon', html: icon }),
+      h(
+        'div',
+        { class: 'mode-text' },
+        h('h2', {}, title),
+        h('p', {}, text),
+        best ? h('p', { class: 'mode-best' }, best) : null,
+      ),
+      h('div', { class: 'mode-buttons' }, ...buttons),
+    );
+
+  const play = (label: string, onClick: () => void, primary = true) =>
+    h('button', { class: `btn ${primary ? 'btn-primary' : 'btn-secondary'}`, type: 'button', onclick: onClick }, label);
+
+  const saved = profile.freePlay;
+  const freeButtons = saved
+    ? [play(`Keep playing (${formatScore(saved.score)})`, () => app.showPlay(profileId, 'free')), play('New board', newBoard, false)]
+    : [play('Play', () => app.showPlay(profileId, 'free'))];
+
+  const el = h(
+    'div',
+    { class: 'screen' },
+    h(
+      'header',
+      { class: 'topbar' },
+      h(
+        'button',
+        { class: 'player-chip', type: 'button', onclick: () => app.showProfiles(), 'aria-label': 'Switch player' },
+        h('span', { class: 'chip-back', html: ICONS.back }),
+        avatar(profile.avatar, 40, false),
+        h('span', {}, profile.name),
+      ),
+      muteButton(app.sfx),
+    ),
+    h(
+      'main',
+      { class: 'screen-body' },
+      h('h1', { class: 'screen-title' }, `Hi, ${profile.name}!`),
+      card(
+        ICONS.waves,
+        'Free Play',
+        'No timer, no losing. Just play!',
+        profile.freePlayBest ? `Best: ${formatScore(profile.freePlayBest)}` : null,
+        ...freeButtons,
+      ),
+      card(
+        ICONS.clock,
+        'Minute Rush',
+        'How many points can you get in 1 minute?',
+        profile.minuteBest ? `Best: ${formatScore(profile.minuteBest)}` : null,
+        play('Play', () => app.showPlay(profileId, 'minute')),
+      ),
+      card(ICONS.trophy, 'Top 10', 'The best Minute Rush scores', null, play('See the Top 10', () => app.showLeaderboard(profileId), false)),
+    ),
+  );
+  return { el };
+}

@@ -248,6 +248,54 @@ export class Sfx {
     for (let i = 0; i < 6; i++) this.tone('sine', 1200 + i * 150, 1500 + i * 150, t + i * 0.045, 0.07, 0.08);
   }
 
+  /** Countdown beep: "3", "2", "1" low, "Go!" high. */
+  beep(high = false): void {
+    const a = this.ready();
+    if (a) this.tone('square', high ? 1046 : 523, high ? 1046 : 523, a.ctx.currentTime, high ? 0.35 : 0.14, 0.12);
+  }
+
+  /** Clock tick for the last seconds of Minute Rush. */
+  tick(): void {
+    const a = this.ready();
+    if (a) this.tone('triangle', 1800, 1500, a.ctx.currentTime, 0.04, 0.16);
+  }
+
+  /** Ship's horn: time's up. Two low notes through a soft filter. */
+  horn(): void {
+    const a = this.ready();
+    if (!a) return;
+    const { ctx, out } = a;
+    const t = ctx.currentTime;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 700;
+    lp.connect(out);
+    for (const [f, start, dur] of [[147, 0, 0.45], [147, 0.55, 0.9]] as const) {
+      for (const detune of [1, 1.006, 0.5]) {
+        const osc = ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.value = f * detune;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t + start);
+        g.gain.exponentialRampToValueAtTime(0.18, t + start + 0.06);
+        g.gain.setValueAtTime(0.18, t + start + dur - 0.1);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + start + dur);
+        osc.connect(g).connect(lp);
+        osc.start(t + start);
+        osc.stop(t + start + dur + 0.05);
+      }
+    }
+  }
+
+  /** New best score: a fanfare and a quack. */
+  fanfare(): void {
+    const a = this.ready();
+    if (!a) return;
+    const t = a.ctx.currentTime;
+    [523, 659, 784, 659, 784, 1047].forEach((f, i) => this.tone('triangle', f, f, t + i * 0.11, i === 5 ? 0.45 : 0.12, 0.2));
+    window.setTimeout(() => this.quack(620, 520, 0.26), 750);
+  }
+
   /** Happy little arpeggio and a quack for a big combo. */
   combo(): void {
     const a = this.ready();

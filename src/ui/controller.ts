@@ -19,6 +19,11 @@ export interface Hud {
   banner(text: string): void;
 }
 
+export interface ControllerOptions {
+  /** Called after every move once the board has settled (used to save free play). */
+  onSettled?: (state: GameState) => void;
+}
+
 interface Drag {
   pointerId: number;
   start: Pos;
@@ -33,6 +38,10 @@ export class GameController {
   private selected: Pos | null = null;
   private drag: Drag | null = null;
   private hintTimer = 0;
+  private blinkTimer = 0;
+  private current: Promise<void> = Promise.resolve();
+  /** While locked (countdown, time up, leaving) taps and swipes do nothing. */
+  locked = false;
 
   constructor(
     private state: GameState,
@@ -40,6 +49,7 @@ export class GameController {
     private sfx: Sfx,
     private hud: Hud,
     private rng: Rng,
+    private options: ControllerOptions = {},
   ) {}
 
   start(): void {
@@ -49,21 +59,51 @@ export class GameController {
     el.addEventListener('pointerdown', this.onDown);
     el.addEventListener('pointermove', this.onMove);
     el.addEventListener('pointerup', this.onUp);
-    el.addEventListener('pointercancel', () => (this.drag = null));
-    window.setInterval(() => {
+    el.addEventListener('pointercancel', this.onCancel);
+    this.blinkTimer = window.setInterval(() => {
       if (!this.busy && document.visibilityState === 'visible') this.view.blink();
     }, TIMING.blinkEveryMs);
     this.restartHintTimer();
+  }
+
+  /** Stop everything (leaving the game screen). */
+  destroy(): void {
+    this.locked = true;
+    window.clearInterval(this.blinkTimer);
+    window.clearTimeout(this.hintTimer);
+    const el = this.view.el;
+    el.removeEventListener('pointerdown', this.onDown);
+    el.removeEventListener('pointermove', this.onMove);
+    el.removeEventListener('pointerup', this.onUp);
+    el.removeEventListener('pointercancel', this.onCancel);
   }
 
   get score(): number {
     return this.state.score;
   }
 
+  get gameState(): GameState {
+    return this.state;
+  }
+
+  get isBusy(): boolean {
+    return this.busy;
+  }
+
+  /** Resolves once the move in progress (if any) has finished animating. */
+  whenIdle(): Promise<void> {
+    return this.current;
+  }
+
   // ---- input ---------------------------------------------------------------------------
+
+  private onCancel = (): void => {
+    this.drag = null;
+  };
 
   private onDown = (e: PointerEvent): void => {
     this.sfx.unlock();
+    if (this.locked) return;
     this.restartHintTimer();
     if (this.busy) return;
     const { x, y } = this.view.localPoint(e.clientX, e.clientY);
@@ -75,7 +115,7 @@ export class GameController {
 
   private onMove = (e: PointerEvent): void => {
     const drag = this.drag;
-    if (!drag || drag.swiped || e.pointerId !== drag.pointerId) return;
+    if (!drag || drag.swiped || e.pointerId !== drag.pointerId || this.locked) return;
     const { x, y } = this.view.localPoint(e.clientX, e.clientY);
     const dir = swipeDirection(x - drag.x, y - drag.y, this.view.cell * SWIPE_THRESHOLD);
     if (!dir) return;
@@ -88,7 +128,7 @@ export class GameController {
   private onUp = (e: PointerEvent): void => {
     const drag = this.drag;
     this.drag = null;
-    if (!drag || drag.swiped || e.pointerId !== drag.pointerId || this.busy) return;
+    if (!drag || drag.swiped || e.pointerId !== drag.pointerId || this.busy || this.locked) return;
     const pos = drag.start;
     const result = tapCell(this.selected, pos, this.view.hasPiece(pos), this.view.isBooster(pos));
     this.setSelected(result.selected);
@@ -105,24 +145,28 @@ export class GameController {
   private restartHintTimer(): void {
     window.clearTimeout(this.hintTimer);
     this.view.showHint(null);
+    if (this.locked) return;
     this.hintTimer = window.setTimeout(() => {
-      if (!this.busy) this.view.showHint(findHint(this.state.board, Math.random));
+      if (!this.busy && !this.locked) this.view.showHint(findHint(this.state.board, Math.random));
     }, TIMING.hintDelayMs);
   }
 
   // ---- playing a move ------------------------------------------------------------------
 
   /** Run one move from start to finish, with input locked until the board settles. */
-  private async run(move: () => Promise<void>): Promise<void> {
-    if (this.busy) return;
+  private run(move: () => Promise<void>): Promise<void> {
+    if (this.busy || this.locked) return this.current;
     this.busy = true;
     this.view.showHint(null);
-    try {
-      await move();
-    } finally {
-      this.busy = false;
-      this.restartHintTimer();
-    }
+    this.current = (async () => {
+      try {
+        await move();
+      } finally {
+        this.busy = false;
+        this.restartHintTimer();
+      }
+    })();
+    return this.current;
   }
 
   trySwap(a: Pos, b: Pos): Promise<void> {
@@ -184,6 +228,7 @@ export class GameController {
     this.state = result.state;
     this.view.sync(this.state.board);
     this.hud.setScore(this.state.score);
+    this.options.onSettled?.(this.state);
   }
 
   private async playStep(step: CascadeStep): Promise<void> {

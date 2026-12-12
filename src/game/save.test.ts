@@ -1,0 +1,211 @@
+import { describe, expect, it } from 'vitest';
+import { createBoard, createRng, newGame, parseBoard } from '../engine';
+import {
+  addProfile,
+  deleteProfile,
+  emptySave,
+  getProfile,
+  MAX_PROFILES,
+  minuteLeaderboard,
+  parseSave,
+  recordMinuteScore,
+  saveFreePlay,
+  serializeSave,
+  TOP_SCORES,
+  updateProfile,
+  validateBoard,
+  validateName,
+  type SaveData,
+} from './save';
+
+const NOW = new Date('2026-12-11T20:00:00Z');
+
+function withProfiles(...names: string[]): SaveData {
+  let save = emptySave();
+  names.forEach((name, i) => {
+    const r = addProfile(save, name, 'captain', `id-${i}`, NOW);
+    if ('error' in r) throw new Error(r.error);
+    save = r.save;
+  });
+  return save;
+}
+
+describe('profiles', () => {
+  it('adds a profile with a tidied name and empty progress', () => {
+    const r = addProfile(emptySave(), '  Lucy   May ', 'cow', 'a', NOW);
+    if ('error' in r) throw new Error(r.error);
+    expect(r.profile).toMatchObject({ id: 'a', name: 'Lucy May', avatar: 'cow', freePlay: null, freePlayBest: 0, minuteBest: 0 });
+    expect(r.save.profiles).toHaveLength(1);
+  });
+
+  it('allows up to 5 profiles', () => {
+    const save = withProfiles('A', 'B', 'C', 'D', 'E');
+    expect(save.profiles).toHaveLength(MAX_PROFILES);
+    expect(addProfile(save, 'F', 'bull', 'f', NOW)).toEqual({ error: 'too-many' });
+  });
+
+  it('needs a name, and no two kids can share one', () => {
+    const save = withProfiles('Sam');
+    expect(validateName(save, '   ')).toBe('empty-name');
+    expect(validateName(save, 'sam')).toBe('name-taken');
+    expect(validateName(save, 'Sam', 'id-0')).toBeNull(); // keeping your own name is fine
+    expect(validateName(save, 'Sammy')).toBeNull();
+  });
+
+  it('cuts long names to 12 characters', () => {
+    const r = addProfile(emptySave(), 'Bartholomew-the-Great', 'mono', 'x', NOW);
+    expect('profile' in r && r.profile.name).toBe('Bartholomew-');
+  });
+
+  it('renames a profile and changes its avatar', () => {
+    const r = updateProfile(withProfiles('Sam'), 'id-0', { name: 'Samuel', avatar: 'bigDino' });
+    if ('error' in r) throw new Error(r.error);
+    expect(getProfile(r.save, 'id-0')).toMatchObject({ name: 'Samuel', avatar: 'bigDino' });
+  });
+
+  it('refuses a rename to a name that is taken', () => {
+    expect(updateProfile(withProfiles('Sam', 'Ada'), 'id-0', { name: 'ADA' })).toEqual({ error: 'name-taken' });
+  });
+
+  it('deletes a profile along with its Minute Rush scores', () => {
+    let save = withProfiles('Sam', 'Ada');
+    save = recordMinuteScore(save, 'id-0', 500, NOW).save;
+    save = recordMinuteScore(save, 'id-1', 400, NOW).save;
+    save = deleteProfile(save, 'id-0');
+    expect(save.profiles.map((p) => p.name)).toEqual(['Ada']);
+    expect(save.minuteTop.map((s) => s.profileId)).toEqual(['id-1']);
+  });
+});
+
+describe('free play saving', () => {
+  it('keeps the board and score, and the best only goes up', () => {
+    const state = newGame(createRng(1));
+    let save = saveFreePlay(withProfiles('Sam'), 'id-0', { ...state, score: 900, movesMade: 12 });
+    expect(getProfile(save, 'id-0')).toMatchObject({ freePlay: { score: 900, movesMade: 12 }, freePlayBest: 900 });
+    save = saveFreePlay(save, 'id-0', { ...state, score: 100, movesMade: 2 });
+    expect(getProfile(save, 'id-0')?.freePlayBest).toBe(900);
+  });
+
+  it('forgets the game when starting over, keeping the best', () => {
+    let save = saveFreePlay(withProfiles('Sam'), 'id-0', { ...newGame(createRng(1)), score: 300 });
+    save = saveFreePlay(save, 'id-0', null);
+    expect(getProfile(save, 'id-0')).toMatchObject({ freePlay: null, freePlayBest: 300 });
+  });
+
+  it("doesn't touch other kids' saves", () => {
+    const save = saveFreePlay(withProfiles('Sam', 'Ada'), 'id-0', { ...newGame(createRng(1)), score: 300 });
+    expect(getProfile(save, 'id-1')?.freePlay).toBeNull();
+  });
+});
+
+describe('Minute Rush top 10', () => {
+  it('ranks scores best first', () => {
+    let save = withProfiles('Sam', 'Ada');
+    save = recordMinuteScore(save, 'id-0', 300, NOW).save;
+    const r = recordMinuteScore(save, 'id-1', 500, NOW);
+    expect(r.rank).toBe(1);
+    expect(r.save.minuteTop.map((s) => s.score)).toEqual([500, 300]);
+  });
+
+  it('lets one kid hold several places', () => {
+    let save = withProfiles('Sam');
+    for (const s of [100, 200, 300]) save = recordMinuteScore(save, 'id-0', s, NOW).save;
+    expect(save.minuteTop.map((s) => s.score)).toEqual([300, 200, 100]);
+  });
+
+  it('keeps only the top 10, and says when a score missed out', () => {
+    let save = withProfiles('Sam');
+    for (let i = 1; i <= 12; i++) save = recordMinuteScore(save, 'id-0', i * 100, NOW).save;
+    expect(save.minuteTop).toHaveLength(TOP_SCORES);
+    expect(save.minuteTop.at(-1)?.score).toBe(300);
+    expect(recordMinuteScore(save, 'id-0', 250, NOW).rank).toBeNull();
+    expect(recordMinuteScore(save, 'id-0', 350, NOW).rank).toBe(10);
+  });
+
+  it('puts a tie below the score that got there first', () => {
+    let save = withProfiles('Sam', 'Ada');
+    save = recordMinuteScore(save, 'id-0', 400, NOW).save;
+    const r = recordMinuteScore(save, 'id-1', 400, NOW);
+    expect(r.rank).toBe(2);
+    expect(r.save.minuteTop.map((s) => s.profileId)).toEqual(['id-0', 'id-1']);
+  });
+
+  it("tracks each kid's personal best", () => {
+    let save = withProfiles('Sam');
+    const first = recordMinuteScore(save, 'id-0', 400, NOW);
+    expect(first.isBest).toBe(true);
+    save = first.save;
+    expect(recordMinuteScore(save, 'id-0', 300, NOW).isBest).toBe(false);
+    expect(getProfile(save, 'id-0')?.minuteBest).toBe(400);
+  });
+
+  it('leaves a zero score off the board', () => {
+    expect(recordMinuteScore(withProfiles('Sam'), 'id-0', 0, NOW).rank).toBeNull();
+  });
+
+  it('shows current names after a rename', () => {
+    let save = recordMinuteScore(withProfiles('Sam'), 'id-0', 400, NOW).save;
+    const r = updateProfile(save, 'id-0', { name: 'Samuel' });
+    if ('error' in r) throw new Error(r.error);
+    save = r.save;
+    expect(minuteLeaderboard(save)[0].name).toBe('Samuel');
+  });
+});
+
+describe('loading saved data', () => {
+  it('round-trips through JSON', () => {
+    let save = withProfiles('Sam', 'Ada');
+    save = saveFreePlay(save, 'id-0', { ...newGame(createRng(3)), score: 120, movesMade: 4 });
+    save = recordMinuteScore(save, 'id-1', 700, NOW).save;
+    expect(parseSave(serializeSave(save))).toEqual(save);
+  });
+
+  it('gives an empty save for nothing, garbage or an unknown version', () => {
+    expect(parseSave(null)).toEqual(emptySave());
+    expect(parseSave('not json {')).toEqual(emptySave());
+    expect(parseSave('[1,2,3]')).toEqual(emptySave());
+    expect(parseSave(JSON.stringify({ version: 99, profiles: [] }))).toEqual(emptySave());
+  });
+
+  it('drops broken profiles and scores but keeps the good ones', () => {
+    const good = withProfiles('Sam');
+    const raw = JSON.stringify({
+      ...good,
+      profiles: [...good.profiles, { id: 7, name: 'Bad' }, { id: 'z', name: 'NoAvatar' }],
+      minuteTop: [{ profileId: 'id-0', name: 'Sam', avatar: 'captain', score: 'lots', date: 'x' }],
+    });
+    const save = parseSave(raw);
+    expect(save.profiles.map((p) => p.name)).toEqual(['Sam']);
+    expect(save.minuteTop).toEqual([]);
+  });
+
+  it('drops a corrupted free-play board but keeps the profile', () => {
+    const save = saveFreePlay(withProfiles('Sam'), 'id-0', { ...newGame(createRng(1)), score: 50 });
+    const data = JSON.parse(serializeSave(save));
+    data.profiles[0].freePlay.board.cells[0].pop(); // a short row
+    const loaded = parseSave(JSON.stringify(data));
+    expect(loaded.profiles[0]).toMatchObject({ name: 'Sam', freePlay: null, freePlayBest: 50 });
+  });
+});
+
+describe('validateBoard', () => {
+  it('accepts real boards, including boosters and blocked cells', () => {
+    expect(validateBoard(createBoard(createRng(2)))).not.toBeNull();
+    expect(validateBoard(JSON.parse(JSON.stringify(parseBoard(['C@W', '#|M', '^*B']))))).not.toBeNull();
+  });
+
+  it('rejects broken boards', () => {
+    const board = () => JSON.parse(JSON.stringify(parseBoard(['CWM', 'DNB'])));
+    const unknownPiece = board();
+    unknownPiece.cells[0][0].type = 'dragon';
+    const dupId = board();
+    dupId.cells[0][1].id = dupId.cells[0][0].id;
+    const staleNextId = board();
+    staleNextId.nextId = 1;
+    const pieceInHole = board();
+    pieceInHole.playable[0][0] = false;
+    for (const b of [unknownPiece, dupId, staleNextId, pieceInHole, null, {}, { rows: 2 }]) {
+      expect(validateBoard(b)).toBeNull();
+    }
+  });
+});

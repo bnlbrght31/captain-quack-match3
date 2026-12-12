@@ -1,0 +1,253 @@
+// Everything saved on the device: profiles, each kid's free-play game, and the Minute Rush
+// top 10. Pure functions over plain data, so the rules are unit-tested and storage is swappable.
+import {
+  BOOSTER_KINDS,
+  PIECE_TYPES,
+  type Board,
+  type GameState,
+  type Piece,
+  type PieceType,
+} from '../engine';
+
+export const SAVE_VERSION = 1;
+export const MAX_PROFILES = 5;
+export const MAX_NAME_LENGTH = 12;
+export const TOP_SCORES = 10;
+
+export interface FreePlaySave {
+  board: Board;
+  score: number;
+  movesMade: number;
+}
+
+export interface Profile {
+  id: string;
+  name: string;
+  avatar: PieceType;
+  createdAt: string;
+  /** The free-play game to pick up again, or null if there isn't one. */
+  freePlay: FreePlaySave | null;
+  freePlayBest: number;
+  minuteBest: number;
+}
+
+export interface MinuteScore {
+  profileId: string;
+  /** Name and avatar when the score was set. The board shows the profile's current ones while it exists. */
+  name: string;
+  avatar: PieceType;
+  score: number;
+  date: string;
+}
+
+export interface SaveData {
+  version: typeof SAVE_VERSION;
+  profiles: Profile[];
+  /** Minute Rush top 10, best first. */
+  minuteTop: MinuteScore[];
+}
+
+export function emptySave(): SaveData {
+  return { version: SAVE_VERSION, profiles: [], minuteTop: [] };
+}
+
+// ---- profiles ------------------------------------------------------------------------------
+
+export type ProfileError = 'empty-name' | 'name-taken' | 'too-many' | 'not-found';
+
+export function cleanName(name: string): string {
+  return name.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME_LENGTH);
+}
+
+export function validateName(save: SaveData, name: string, exceptId?: string): ProfileError | null {
+  const clean = cleanName(name);
+  if (!clean) return 'empty-name';
+  const taken = save.profiles.some((p) => p.id !== exceptId && p.name.toLowerCase() === clean.toLowerCase());
+  return taken ? 'name-taken' : null;
+}
+
+export function getProfile(save: SaveData, id: string): Profile | undefined {
+  return save.profiles.find((p) => p.id === id);
+}
+
+export function addProfile(
+  save: SaveData,
+  name: string,
+  avatar: PieceType,
+  id: string,
+  now: Date,
+): { save: SaveData; profile: Profile } | { error: ProfileError } {
+  if (save.profiles.length >= MAX_PROFILES) return { error: 'too-many' };
+  const error = validateName(save, name);
+  if (error) return { error };
+  const profile: Profile = {
+    id,
+    name: cleanName(name),
+    avatar,
+    createdAt: now.toISOString(),
+    freePlay: null,
+    freePlayBest: 0,
+    minuteBest: 0,
+  };
+  return { save: { ...save, profiles: [...save.profiles, profile] }, profile };
+}
+
+export function updateProfile(
+  save: SaveData,
+  id: string,
+  changes: { name?: string; avatar?: PieceType },
+): { save: SaveData } | { error: ProfileError } {
+  const profile = getProfile(save, id);
+  if (!profile) return { error: 'not-found' };
+  if (changes.name !== undefined) {
+    const error = validateName(save, changes.name, id);
+    if (error) return { error };
+  }
+  const updated: Profile = {
+    ...profile,
+    ...(changes.name !== undefined && { name: cleanName(changes.name) }),
+    ...(changes.avatar && { avatar: changes.avatar }),
+  };
+  return { save: { ...save, profiles: save.profiles.map((p) => (p.id === id ? updated : p)) } };
+}
+
+/** Remove a profile and its Minute Rush scores. */
+export function deleteProfile(save: SaveData, id: string): SaveData {
+  return {
+    ...save,
+    profiles: save.profiles.filter((p) => p.id !== id),
+    minuteTop: save.minuteTop.filter((s) => s.profileId !== id),
+  };
+}
+
+function patchProfile(save: SaveData, id: string, patch: (p: Profile) => Profile): SaveData {
+  return { ...save, profiles: save.profiles.map((p) => (p.id === id ? patch(p) : p)) };
+}
+
+// ---- free play -----------------------------------------------------------------------------
+
+/** Save (or with null, forget) a kid's free-play game. The best score only ever goes up. */
+export function saveFreePlay(save: SaveData, id: string, state: GameState | null): SaveData {
+  return patchProfile(save, id, (p) => ({
+    ...p,
+    freePlay: state ? { board: state.board, score: state.score, movesMade: state.movesMade } : null,
+    freePlayBest: Math.max(p.freePlayBest, state?.score ?? 0),
+  }));
+}
+
+// ---- Minute Rush ---------------------------------------------------------------------------
+
+/**
+ * Record a Minute Rush score. Returns its place in the top 10 (1 = best), or null if it
+ * didn't make it. A tie goes below the score that got there first.
+ */
+export function recordMinuteScore(
+  save: SaveData,
+  id: string,
+  score: number,
+  now: Date,
+): { save: SaveData; rank: number | null; isBest: boolean } {
+  const profile = getProfile(save, id);
+  if (!profile) return { save, rank: null, isBest: false };
+  const isBest = score > profile.minuteBest;
+  let next = patchProfile(save, id, (p) => ({ ...p, minuteBest: Math.max(p.minuteBest, score) }));
+  if (score <= 0) return { save: next, rank: null, isBest: false };
+
+  const entry: MinuteScore = { profileId: id, name: profile.name, avatar: profile.avatar, score, date: now.toISOString() };
+  let index = next.minuteTop.findIndex((s) => s.score < score);
+  if (index === -1) index = next.minuteTop.length;
+  if (index >= TOP_SCORES) return { save: next, rank: null, isBest };
+  const minuteTop = [...next.minuteTop.slice(0, index), entry, ...next.minuteTop.slice(index)].slice(0, TOP_SCORES);
+  next = { ...next, minuteTop };
+  return { save: next, rank: index + 1, isBest };
+}
+
+/** The top 10 with each kid's current name and avatar (scores keep their own if the profile is gone). */
+export function minuteLeaderboard(save: SaveData): MinuteScore[] {
+  return save.minuteTop.map((s) => {
+    const p = getProfile(save, s.profileId);
+    return p ? { ...s, name: p.name, avatar: p.avatar } : s;
+  });
+}
+
+// ---- loading -------------------------------------------------------------------------------
+
+const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
+const isInt = (x: unknown): x is number => Number.isInteger(x);
+const isPieceType = (x: unknown): x is PieceType => (PIECE_TYPES as readonly unknown[]).includes(x);
+
+function validPiece(x: unknown): x is Piece {
+  if (!isObj(x) || !isInt(x.id)) return false;
+  if (x.booster === undefined) return isPieceType(x.type);
+  if (!(BOOSTER_KINDS as readonly unknown[]).includes(x.booster)) return false;
+  return x.orientation === undefined || x.orientation === 'horizontal' || x.orientation === 'vertical';
+}
+
+/** A saved board, if it's well-formed (otherwise null, and the kid just gets a new game). */
+export function validateBoard(x: unknown): Board | null {
+  if (!isObj(x) || !isInt(x.rows) || !isInt(x.cols) || !isInt(x.nextId)) return null;
+  const { rows, cols } = x;
+  if (rows < 1 || cols < 1 || rows > 20 || cols > 20) return null;
+  const grid = (g: unknown, ok: (v: unknown) => boolean) =>
+    Array.isArray(g) && g.length === rows && g.every((r) => Array.isArray(r) && r.length === cols && r.every(ok));
+  if (!grid(x.playable, (v) => typeof v === 'boolean')) return null;
+  if (!grid(x.cells, (v) => v === null || validPiece(v))) return null;
+  if (!Array.isArray(x.pieceTypes) || x.pieceTypes.length < 2 || !x.pieceTypes.every(isPieceType)) return null;
+  const board = x as unknown as Board;
+  const ids = board.cells.flat().filter((p): p is Piece => p !== null).map((p) => p.id);
+  if (new Set(ids).size !== ids.length || ids.some((id) => id >= board.nextId)) return null;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (!board.playable[r][c] && board.cells[r][c]) return null;
+  return board;
+}
+
+function validProfile(x: unknown): Profile | null {
+  if (!isObj(x) || typeof x.id !== 'string' || typeof x.name !== 'string' || !isPieceType(x.avatar)) return null;
+  let freePlay: FreePlaySave | null = null;
+  if (isObj(x.freePlay)) {
+    const board = validateBoard(x.freePlay.board);
+    if (board && isInt(x.freePlay.score) && isInt(x.freePlay.movesMade)) {
+      freePlay = { board, score: x.freePlay.score, movesMade: x.freePlay.movesMade };
+    }
+  }
+  return {
+    id: x.id,
+    name: cleanName(x.name) || 'Player',
+    avatar: x.avatar,
+    createdAt: typeof x.createdAt === 'string' ? x.createdAt : new Date(0).toISOString(),
+    freePlay,
+    freePlayBest: isInt(x.freePlayBest) ? x.freePlayBest : 0,
+    minuteBest: isInt(x.minuteBest) ? x.minuteBest : 0,
+  };
+}
+
+function validScore(x: unknown): MinuteScore | null {
+  if (!isObj(x) || typeof x.profileId !== 'string' || typeof x.name !== 'string' || !isPieceType(x.avatar)) return null;
+  if (!isInt(x.score) || typeof x.date !== 'string') return null;
+  return { profileId: x.profileId, name: x.name, avatar: x.avatar, score: x.score, date: x.date };
+}
+
+/** Read saved data. Never throws: anything broken is dropped, and garbage gives an empty save. */
+export function parseSave(raw: string | null): SaveData {
+  if (!raw) return emptySave();
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return emptySave();
+  }
+  if (!isObj(data) || data.version !== SAVE_VERSION) return emptySave();
+  const profiles = (Array.isArray(data.profiles) ? data.profiles : [])
+    .map(validProfile)
+    .filter((p): p is Profile => p !== null)
+    .slice(0, MAX_PROFILES);
+  const minuteTop = (Array.isArray(data.minuteTop) ? data.minuteTop : [])
+    .map(validScore)
+    .filter((s): s is MinuteScore => s !== null)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, TOP_SCORES);
+  return { version: SAVE_VERSION, profiles, minuteTop };
+}
+
+export function serializeSave(save: SaveData): string {
+  return JSON.stringify(save);
+}
