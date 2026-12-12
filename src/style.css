@@ -243,12 +243,24 @@ body {
   height: var(--cell);
 }
 
+/* Each square is a slot: a darker sea line around it, a lighter well inside, so the grid
+   (and which squares hold sand) is easy to see between the round pieces. */
 .cell {
-  background: rgba(255, 255, 255, 0.34);
+  background: rgba(18, 53, 91, 0.3);
 }
 
-.cell-alt {
-  background: rgba(255, 255, 255, 0.18);
+.cell::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--cell) * 0.03);
+  border-radius: 18%;
+  background: rgba(255, 255, 255, 0.58);
+  box-shadow: inset 0 calc(var(--cell) * 0.04) calc(var(--cell) * 0.06) rgba(18, 53, 91, 0.16);
+  transition: background 0.3s ease;
+}
+
+.cell-alt::before {
+  background: rgba(255, 255, 255, 0.4);
 }
 
 .piece {
@@ -257,20 +269,20 @@ body {
 
 /* ---- special items ---- */
 
-/* Sand: a sandy floor showing around the piece's tile. */
-.cell.sand {
+/* Sand: the whole slot turns to sand (with grains and a ripple), showing around the round
+   piece in the corners and along the edges. */
+.cell.sand::before {
   background:
-    radial-gradient(circle at 20% 30%, #c99a4a 0 4%, transparent 5%),
-    radial-gradient(circle at 75% 70%, #c99a4a 0 4%, transparent 5%),
-    radial-gradient(circle at 60% 20%, #c99a4a 0 3%, transparent 4%),
-    #f2d59a;
-  border-radius: 18%;
-  box-shadow: inset 0 0 0 2px #e6bf73;
-  transition: background 0.3s ease;
-}
-
-.piece.on-sand .tile {
-  inset: calc(var(--cell) * 0.13);
+    radial-gradient(circle at 18% 22%, #b07a2c 0 5%, transparent 6%),
+    radial-gradient(circle at 82% 20%, #b07a2c 0 4%, transparent 5%),
+    radial-gradient(circle at 16% 80%, #b07a2c 0 4%, transparent 5%),
+    radial-gradient(circle at 84% 84%, #b07a2c 0 5%, transparent 6%),
+    radial-gradient(circle at 50% 8%, #c9923d 0 3%, transparent 4%),
+    radial-gradient(circle at 50% 93%, #c9923d 0 3%, transparent 4%),
+    #f0c873;
+  box-shadow:
+    inset 0 0 0 calc(var(--cell) * 0.04) #d29a3f,
+    inset 0 calc(var(--cell) * -0.06) 0 rgba(150, 95, 25, 0.25);
 }
 
 .tile.item-tile {
@@ -329,8 +341,8 @@ body {
 
 .tile {
   position: absolute;
-  inset: calc(var(--cell) * 0.045);
-  border-radius: 24%;
+  inset: calc(var(--cell) * 0.07);
+  border-radius: 50%;
   overflow: hidden;
   box-shadow:
     inset 0 calc(var(--cell) * -0.04) 0 rgba(18, 53, 91, 0.1),
@@ -340,8 +352,9 @@ body {
 
 .tile img {
   display: block;
-  width: 100%;
-  height: 100%;
+  width: 92%;
+  height: 92%;
+  margin: 4%;
   pointer-events: none;
   -webkit-user-drag: none;
 }

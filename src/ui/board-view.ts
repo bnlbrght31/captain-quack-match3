@@ -97,6 +97,8 @@ export class BoardView {
     this.el.style.height = `${cell * this.rows}px`;
     this.particles.resize(cell * this.cols, cell * this.rows);
     for (const p of this.pieces.values()) p.el.style.transform = this.transform(p.pos);
+    // The squares (and their sand) move with the pieces, or they drift apart when the board resizes.
+    for (const [k, c] of this.cellEls) c.style.transform = this.transform({ row: Math.floor(k / this.cols), col: k % this.cols });
   }
 
   /** Draw a board from scratch, no animation. */
