@@ -25,6 +25,8 @@ export class App {
   readonly toaster = new Toaster(this.sfx);
   private host: HTMLElement;
   private screen: Screen | null = null;
+  /** A newer version of the game is installed; reload next time we're back at the player picker. */
+  updateReady = false;
 
   constructor(root: HTMLElement) {
     root.replaceChildren(
@@ -57,6 +59,10 @@ export class App {
   }
 
   showProfiles(): void {
+    if (this.updateReady) {
+      window.location.reload();
+      return;
+    }
     this.show(profilesScreen(this));
   }
 

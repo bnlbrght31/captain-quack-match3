@@ -1,0 +1,67 @@
+# Captain Quack Match-3
+
+A kid-friendly match-3 puzzle game starring the Captain Quack crew, made as an installable web
+app for iPhone and iPad. No ads, no purchases, no accounts, and it works offline.
+
+**Play:** https://bnlbrght31.github.io/captain-quack-match3/
+
+## Install on an iPhone or iPad
+
+1. Open the link above in **Safari**.
+2. Tap **Share**, then **Add to Home Screen**.
+3. Open it from the Home Screen icon. It runs full screen and works with no internet.
+
+Saved players live on each device. The Home Screen app keeps its own storage, separate from
+Safari, so players made while trying the game in Safari won't appear in the installed app.
+
+## What's in the game
+
+- **Levels:** 30 levels across three seas, with 1–3 stars, the Captain's bonus, and a crying
+  cow when you run out of moves. Levels 1–10 are gentle enough for a 5-year-old.
+- **Free play:** an endless board with no way to lose; it's saved after every move.
+- **Minute Rush:** as many points as you can in 60 seconds, with a top 10 for the device.
+- **Boosters:** rocket (4 in a line), helicopter (2×2 square), bomb (T or L) and rainbow
+  (5 in a line), plus a combo for every pair.
+- **Players, badges and leaderboard:** up to 5 players, ship-rank badges that never run out,
+  and a stars leaderboard.
+
+## Development
+
+```
+npm install
+npm run dev        # play locally (npx vite --host to try it on a phone on the same Wi-Fi)
+npm test           # unit tests (engine, rules, saving, levels)
+npm run build      # type check + production build in dist/ (with the offline service worker)
+npm run levels     # re-tune the 30 levels with bots (about 40 s)
+```
+
+Every push to `main` runs the tests, builds and publishes to GitHub Pages
+(`.github/workflows/deploy.yml`).
+
+## Tuning after playtests
+
+| To change | Edit |
+| --- | --- |
+| Level goals, shapes, pieces | `tools/levels-design.mjs`, then `npm run levels` (sets moves and star scores) |
+| Badge rank thresholds | `src/game/achievement-config.ts` |
+| Animation speed, hint delay, "big combo" | `src/ui/timing.ts` |
+| Points per piece, cascade limits | `src/engine/config.ts` |
+| Tile colors | `src/ui/assets.ts` (`TILE_TINT`) |
+
+The calibration report from the last `npm run levels` is in `tools/calibration-report.md`.
+
+## Art and sound
+
+All original. The character pieces and app icons are rendered from the Captain Quack Shorts
+drawing code with pycairo (`tools/render_pieces.py`, `tools/render_icons.py`; run them with a
+Python that has pycairo). Booster art is drawn as SVG in code, and every sound is synthesized
+with the Web Audio API.
+
+## Project layout
+
+- `src/engine/`: the pure game engine (board, matching, gravity, boosters, combos, scoring). No DOM.
+- `src/game/`: rules on top of it: levels, saving, stats, achievements, the Minute Rush clock.
+- `src/ui/`: rendering, input, animation, sound and screens.
+- `src/levels/levels.json`: the 30 levels.
+- `src/pwa/`: the offline service worker and its registration.
+- `tools/`: art rendering and level calibration.
