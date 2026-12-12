@@ -8,7 +8,7 @@ export type FireKind =
   | 'bomb' // 3×3
   | 'bigBomb' // 5×5 (bomb + bomb)
   | 'rainbow' // every piece of one type
-  | 'helicopter' // flies to one piece (optionally carrying a bomb or rocket)
+  | 'helicopter' // clears the + around it, then flies to one piece (maybe carrying a bomb or rocket)
   | 'cross' // one row and one column (rocket + rocket)
   | 'bigCross' // three rows and three columns (rocket + bomb)
   | 'board'; // everything (rainbow + rainbow)
@@ -38,6 +38,8 @@ export interface FireEvent {
   colorType?: PieceType;
   /** Helicopter: where it flew. Missing if there was nothing left to fly to. */
   target?: Pos;
+  /** Helicopter: the + of cells (up, down, left, right) it cleared as it took off. */
+  launch?: Pos[];
   /** Every cell the effect covers (blocked cells left out). */
   area: Pos[];
   /** Pieces this event removed, not counting ones an earlier event already got. */
@@ -100,6 +102,16 @@ function square(board: Board, center: Pos, radius: number): Pos[] {
     }
   }
   return out;
+}
+
+/** The four cells next to a cell (up, down, left, right), where they're on the board. */
+function plusAround(board: Board, center: Pos): Pos[] {
+  return [
+    { row: center.row - 1, col: center.col },
+    { row: center.row + 1, col: center.col },
+    { row: center.row, col: center.col - 1 },
+    { row: center.row, col: center.col + 1 },
+  ].filter((p) => isPlayable(board, p));
 }
 
 function line(board: Board, through: Pos, orientation: Orientation): Pos[] {
@@ -168,7 +180,7 @@ export function runBlast(
     return target;
   };
 
-  const areaFor = (act: Activation): { area: Pos[]; target?: Pos; colorType?: PieceType } => {
+  const areaFor = (act: Activation): { area: Pos[]; target?: Pos; colorType?: PieceType; launch?: Pos[] } => {
     switch (act.kind) {
       case 'rocket':
         return { area: line(work, act.origin, act.orientation ?? 'horizontal') };
@@ -197,11 +209,17 @@ export function runBlast(
         return { area, colorType };
       }
       case 'helicopter': {
+        // Takeoff clears the + around it; the target is picked from outside that +.
+        const launch = plusAround(work, act.origin);
+        for (const p of launch) reserved.add(key(p, work.cols));
         const target = pickTarget();
-        if (!target) return { area: [] };
-        if (act.carried === 'bomb') return { area: square(work, target, 1), target };
-        if (act.carried === 'rocket') return { area: line(work, target, act.orientation ?? 'horizontal'), target };
-        return { area: [target], target };
+        let hit: Pos[] = [];
+        if (target) {
+          if (act.carried === 'bomb') hit = square(work, target, 1);
+          else if (act.carried === 'rocket') hit = line(work, target, act.orientation ?? 'horizontal');
+          else hit = [target];
+        }
+        return { area: uniqueCells([...launch, ...hit], work.cols), target, launch };
       }
     }
   };
@@ -214,7 +232,7 @@ export function runBlast(
     // Work out every area in this wave before clearing anything, so boosters in the same
     // wave don't steal each other's pieces (helicopters still get different targets).
     const planned = queue.map((act) => ({ act, ...areaFor(act) }));
-    for (const { act, area, target, colorType } of planned) {
+    for (const { act, area, target, colorType, launch } of planned) {
       const eventCleared: ClearedPiece[] = [];
       const own = consumedCleared.get(key(act.origin, work.cols));
       if (own) {
@@ -234,6 +252,7 @@ export function runBlast(
         ...(act.carried && { carried: act.carried }),
         ...(colorType && { colorType }),
         ...(target && { target }),
+        ...(launch && { launch }),
         area,
         cleared: eventCleared,
       });

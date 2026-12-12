@@ -390,10 +390,13 @@ export class BoardView {
         await this.popCleared(e.cleared, e.origin, 28);
         return;
       case 'helicopter': {
-        // The helicopter tile (if this event owns it) pops as it takes off.
-        const own = e.cleared.filter((c) => c.pos.row === e.origin.row && c.pos.col === e.origin.col);
-        const rest = e.cleared.filter((c) => !own.includes(c));
-        await this.popCleared(own, null);
+        // Takeoff: the helicopter and the + of cells around it pop together, then it flies.
+        const at = (p: Pos) => (c: ClearedPiece) => c.pos.row === p.row && c.pos.col === p.col;
+        const takeoffCells = [e.origin, ...(e.launch ?? [])];
+        const takeoff = e.cleared.filter((c) => takeoffCells.some((p) => at(p)(c)));
+        const rest = e.cleared.filter((c) => !takeoff.includes(c));
+        this.ring(e.origin, 1.3);
+        await this.popCleared(takeoff, e.origin, 40);
         if (!e.target) return;
         await this.flyHelicopter(e.origin, e.target);
         if (e.carried === 'bomb') {

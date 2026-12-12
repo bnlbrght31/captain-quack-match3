@@ -62,13 +62,21 @@ describe('tapping a booster', () => {
     expect(clearedCells(result)).toEqual(sorted([at(3, 3), ...expected]));
   });
 
-  it('a helicopter flies to one piece and clears it', () => {
+  it('a helicopter clears the + around it, then flies to one more piece', () => {
     const result = accepted(tapBooster(stateOf(patternBoard(7, 7, { '3,3': '^' })), at(3, 3), createRng(1)));
     const fire = result.steps[0].fires[0][0];
     expect(fire.kind).toBe('helicopter');
+    const plus = [at(2, 3), at(3, 2), at(3, 4), at(4, 3)];
+    expect(sorted(fire.launch!)).toEqual(plus);
     expect(fire.target).toBeDefined();
-    expect(result.steps[0].cleared).toHaveLength(2); // itself + its target
-    expect(result.steps[0].cleared.map((c) => c.pos)).toContainEqual(fire.target);
+    expect(plus).not.toContainEqual(fire.target); // never wasted on a cell the takeoff cleared
+    expect(clearedCells(result)).toEqual(sorted([at(3, 3), ...plus, fire.target!]));
+  });
+
+  it("a helicopter in a corner clears what's left of its +", () => {
+    const result = accepted(tapBooster(stateOf(patternBoard(7, 7, { '0,0': '^' })), at(0, 0), createRng(1)));
+    expect(sorted(result.steps[0].fires[0][0].launch!)).toEqual([at(0, 1), at(1, 0)]);
+    expect(result.steps[0].cleared).toHaveLength(4); // itself + 2 neighbors + target
   });
 
   it('a helicopter goes for a piece the level goal needs', () => {

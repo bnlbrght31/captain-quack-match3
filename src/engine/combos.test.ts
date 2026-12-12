@@ -31,6 +31,8 @@ const rect = (r0: number, r1: number, c0: number, c1: number): Pos[] => {
 const dedupe = (positions: Pos[]) =>
   sorted(positions).filter((p, i, arr) => i === 0 || p.row !== arr[i - 1].row || p.col !== arr[i - 1].col);
 const clearedOf = (step: { cleared: { pos: Pos }[] }) => cells(step.cleared.map((c) => c.pos));
+/** The + a helicopter clears as it takes off from B (A is the other booster, already used up). */
+const PLUS_B = [at(2, 4), at(3, 3), at(3, 5), at(4, 4)];
 
 describe('comboKind', () => {
   it('names a pair the same whichever booster moved', () => {
@@ -111,7 +113,8 @@ describe('booster combos (the spec table)', () => {
       expect(fire).toMatchObject({ kind: 'helicopter', carried: 'bomb' });
       const t = fire.target!;
       expect(result.swapped.cells[t.row][t.col]?.type ?? board.cells[t.row][t.col]?.type).toBe('bull');
-      expect(cells(fire.area)).toEqual(rect(t.row - 1, t.row + 1, t.col - 1, t.col + 1));
+      expect(sorted(fire.launch!)).toEqual(PLUS_B);
+      expect(cells(fire.area)).toEqual(dedupe([...PLUS_B, ...rect(t.row - 1, t.row + 1, t.col - 1, t.col + 1)]));
       expect(clearedOf(step)).toEqual(dedupe([A, B, ...fire.area]));
     }
   });
@@ -123,7 +126,7 @@ describe('booster combos (the spec table)', () => {
     expect(fire).toMatchObject({ kind: 'helicopter', carried: 'rocket', orientation: 'vertical' });
     const t = fire.target!;
     expect(result.swapped.cells[t.row][t.col]?.type).toBe('cow');
-    expect(cells(fire.area)).toEqual(rect(0, 6, t.col, t.col));
+    expect(cells(fire.area)).toEqual(dedupe([...PLUS_B, ...rect(0, 6, t.col, t.col)]));
   });
 
   it('Helicopter + Helicopter launches three helicopters at different goal pieces', () => {
@@ -132,8 +135,12 @@ describe('booster combos (the spec table)', () => {
     expect(step.fires[0]).toHaveLength(3);
     const targets = step.fires[0].map((f) => f.target!);
     expect(new Set(targets.map((t) => `${t.row},${t.col}`)).size).toBe(3);
-    for (const t of targets) expect(result.swapped.cells[t.row][t.col]?.type).toBe('bull');
-    expect(step.cleared).toHaveLength(5); // two helicopters + three targets
+    for (const t of targets) {
+      expect(result.swapped.cells[t.row][t.col]?.type).toBe('bull');
+      expect(PLUS_B).not.toContainEqual(t);
+    }
+    // Two helicopters, the 3 new cells of the takeoff + (A was a helicopter), and 3 targets.
+    expect(step.cleared).toHaveLength(8);
   });
 
   it('works whichever booster is dragged onto the other', () => {
