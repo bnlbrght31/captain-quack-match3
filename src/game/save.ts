@@ -26,7 +26,14 @@ export interface FreePlaySave {
 export interface LevelProgress {
   stars: number;
   best: number;
+  /** Times in a row the kid ran out of moves here (a win resets it). */
+  fails?: number;
+  /** Skipped after SKIP_AFTER_FAILS tries: the next level opens, with no stars or rewards. */
+  skipped?: boolean;
 }
+
+/** Running out of moves this many times in a row on a level offers a Skip button. */
+export const SKIP_AFTER_FAILS = 5;
 
 export interface Profile {
   id: string;
@@ -166,6 +173,8 @@ export function recordLevel(
   if (!profile) return { save, firstClear: false, moreStars: false };
   const old = profile.levels[levelId] ?? { stars: 0, best: 0 };
   const next: LevelProgress = { stars: Math.max(old.stars, stars), best: Math.max(old.best, stars > 0 ? score : 0) };
+  if (old.skipped) next.skipped = true;
+  if (stars === 0 && old.fails) next.fails = old.fails; // a win resets the run of failed tries
   return {
     save: patchProfile(save, id, (p) => ({ ...p, levels: { ...p.levels, [levelId]: next } })),
     firstClear: old.stars === 0 && stars > 0,
@@ -173,18 +182,51 @@ export function recordLevel(
   };
 }
 
-/** Level 1 is always open; every other level opens once the one before it is finished. */
+/** Count a try that ran out of moves. Returns the new run of failed tries on that level. */
+export function recordLevelFail(save: SaveData, id: string, levelId: number): { save: SaveData; fails: number } {
+  const profile = getProfile(save, id);
+  if (!profile) return { save, fails: 0 };
+  const old = profile.levels[levelId] ?? { stars: 0, best: 0 };
+  const fails = (old.fails ?? 0) + 1;
+  return { save: patchProfile(save, id, (p) => ({ ...p, levels: { ...p.levels, [levelId]: { ...old, fails } } })), fails };
+}
+
+/** Whether the "So close!" card offers Skip: enough failed tries, not won yet, not already skipped. */
+export function canSkipLevel(profile: Profile, levelId: number): boolean {
+  const l = profile.levels[levelId];
+  return !!l && !l.skipped && l.stars === 0 && (l.fails ?? 0) >= SKIP_AFTER_FAILS;
+}
+
+/** Skip a level: the next one opens. No stars, no badge progress, no rewards. */
+export function skipLevel(save: SaveData, id: string, levelId: number): SaveData {
+  const profile = getProfile(save, id);
+  if (!profile || !canSkipLevel(profile, levelId)) return save;
+  return patchProfile(save, id, (p) => ({ ...p, levels: { ...p.levels, [levelId]: { ...p.levels[levelId], skipped: true } } }));
+}
+
+/** Skipped and not won since: the map shows a life ring instead of stars. */
+export function isSkipped(profile: Profile, levelId: number): boolean {
+  const l = profile.levels[levelId];
+  return !!l?.skipped && l.stars === 0;
+}
+
+/** Level 1 is always open; every other level opens once the one before it is won or skipped. */
 export function isLevelUnlocked(profile: Profile, levelId: number): boolean {
-  return levelId === 1 || (profile.levels[levelId - 1]?.stars ?? 0) > 0;
+  const prev = profile.levels[levelId - 1];
+  return levelId === 1 || (prev?.stars ?? 0) > 0 || !!prev?.skipped;
 }
 
 export function totalStars(profile: Profile): number {
   return Object.values(profile.levels).reduce((sum, l) => sum + l.stars, 0);
 }
 
-/** The level to play next: the first unfinished one (or the last level if all are done). */
+/**
+ * The level to play next: the first one neither won nor skipped. If every level is won or
+ * skipped, the first skipped one (to go back for stars), else the last level.
+ */
 export function nextLevel(profile: Profile, levelCount: number): number {
-  for (let id = 1; id <= levelCount; id++) if (!(profile.levels[id]?.stars > 0)) return id;
+  for (let id = 1; id <= levelCount; id++) if (!(profile.levels[id]?.stars > 0) && !profile.levels[id]?.skipped) return id;
+  for (let id = 1; id <= levelCount; id++) if (isSkipped(profile, id)) return id;
   return levelCount;
 }
 
@@ -331,7 +373,10 @@ function validLevels(x: unknown): Record<number, LevelProgress> {
   for (const [key, v] of Object.entries(x)) {
     const id = Number(key);
     if (!Number.isInteger(id) || id < 1 || !isObj(v) || !isInt(v.stars) || !isInt(v.best)) continue;
-    out[id] = { stars: Math.min(3, Math.max(0, v.stars)), best: Math.max(0, v.best) };
+    const l: LevelProgress = { stars: Math.min(3, Math.max(0, v.stars)), best: Math.max(0, v.best) };
+    if (isInt(v.fails) && v.fails > 0) l.fails = v.fails;
+    if (v.skipped === true) l.skipped = true;
+    out[id] = l;
   }
   return out;
 }

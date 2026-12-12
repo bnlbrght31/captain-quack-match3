@@ -5,16 +5,21 @@ import {
   deleteProfile,
   emptySave,
   getProfile,
+  canSkipLevel,
   isLevelUnlocked,
+  isSkipped,
   MAX_PROFILES,
   minuteLeaderboard,
   nextLevel,
   parseSave,
   recordLevel,
+  recordLevelFail,
   recordLevelWinStats,
   recordMinuteScore,
   saveFreePlay,
   serializeSave,
+  SKIP_AFTER_FAILS,
+  skipLevel,
   starsLeaderboard,
   TOP_SCORES,
   totalStars,
@@ -201,6 +206,74 @@ describe('level progress', () => {
     const data = JSON.parse(serializeSave(save));
     data.profiles[0].levels = { 1: { stars: 9, best: 50 }, x: { stars: 1, best: 1 }, 2: 'no' };
     expect(parseSave(JSON.stringify(data)).profiles[0].levels).toEqual({ 1: { stars: 3, best: 50 } });
+  });
+
+  it('offers a skip only after five failed tries in a row', () => {
+    let save = withProfiles('Sam');
+    const p = () => getProfile(save, 'id-0')!;
+    for (let i = 1; i < SKIP_AFTER_FAILS; i++) save = recordLevelFail(save, 'id-0', 1).save;
+    expect(canSkipLevel(p(), 1)).toBe(false);
+    expect(skipLevel(save, 'id-0', 1)).toBe(save); // not allowed yet
+    const r = recordLevelFail(save, 'id-0', 1);
+    expect(r.fails).toBe(SKIP_AFTER_FAILS);
+    save = r.save;
+    expect(canSkipLevel(p(), 1)).toBe(true);
+  });
+
+  it('a win resets the failed tries', () => {
+    let save = withProfiles('Sam');
+    for (let i = 0; i < 4; i++) save = recordLevelFail(save, 'id-0', 2).save;
+    save = recordLevel(save, 'id-0', 2, 1, 500).save;
+    expect(getProfile(save, 'id-0')!.levels[2]).toEqual({ stars: 1, best: 500 });
+    save = recordLevelFail(save, 'id-0', 2).save;
+    expect(getProfile(save, 'id-0')!.levels[2].fails).toBe(1);
+    expect(canSkipLevel(getProfile(save, 'id-0')!, 2)).toBe(false); // already won: no skip
+  });
+
+  it('skipping opens the next level with no stars, and Play skips past it', () => {
+    let save = withProfiles('Sam');
+    save = recordLevel(save, 'id-0', 1, 2, 500).save;
+    for (let i = 0; i < SKIP_AFTER_FAILS; i++) save = recordLevelFail(save, 'id-0', 2).save;
+    save = skipLevel(save, 'id-0', 2);
+    const p = getProfile(save, 'id-0')!;
+    expect(isSkipped(p, 2)).toBe(true);
+    expect(isLevelUnlocked(p, 3)).toBe(true);
+    expect(isLevelUnlocked(p, 4)).toBe(false);
+    expect(totalStars(p)).toBe(2);
+    expect(nextLevel(p, 30)).toBe(3);
+    expect(canSkipLevel(p, 2)).toBe(false); // already skipped
+  });
+
+  it('a skipped level won later earns its stars and loses the life ring', () => {
+    let save = withProfiles('Sam');
+    for (let i = 0; i < SKIP_AFTER_FAILS; i++) save = recordLevelFail(save, 'id-0', 1).save;
+    save = skipLevel(save, 'id-0', 1);
+    save = recordLevel(save, 'id-0', 1, 3, 900).save;
+    const p = getProfile(save, 'id-0')!;
+    expect(isSkipped(p, 1)).toBe(false);
+    expect(p.levels[1].stars).toBe(3);
+    expect(isLevelUnlocked(p, 2)).toBe(true);
+  });
+
+  it('sends Play back to a skipped level only once everything else is done', () => {
+    let save = withProfiles('Sam');
+    for (let i = 0; i < SKIP_AFTER_FAILS; i++) save = recordLevelFail(save, 'id-0', 2).save;
+    save = recordLevel(save, 'id-0', 1, 1, 100).save;
+    save = skipLevel(save, 'id-0', 2);
+    save = recordLevel(save, 'id-0', 3, 1, 100).save;
+    expect(nextLevel(getProfile(save, 'id-0')!, 3)).toBe(2);
+  });
+
+  it('keeps fails and skips through a save and load', () => {
+    let save = withProfiles('Sam');
+    for (let i = 0; i < SKIP_AFTER_FAILS; i++) save = recordLevelFail(save, 'id-0', 1).save;
+    save = skipLevel(save, 'id-0', 1);
+    save = recordLevelFail(save, 'id-0', 2).save;
+    expect(parseSave(serializeSave(save))).toEqual(save);
+    expect(getProfile(parseSave(serializeSave(save)), 'id-0')!.levels).toEqual({
+      1: { stars: 0, best: 0, fails: SKIP_AFTER_FAILS, skipped: true },
+      2: { stars: 0, best: 0, fails: 1 },
+    });
   });
 
   it('loads a save from before levels existed', () => {

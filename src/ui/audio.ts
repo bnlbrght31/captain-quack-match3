@@ -27,6 +27,16 @@ export class Sfx {
 
   /** iOS only allows audio to start inside a user gesture, so call this from the first tap. */
   unlock(): void {
+    // iOS mutes Web Audio while the phone's ring switch is on silent. A 'playback' session makes
+    // the game play like a video app does (Safari 17+); the in-game mute button still silences it.
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+    if (session && session.type !== 'playback') {
+      try {
+        session.type = 'playback';
+      } catch {
+        // older browsers: keep the default
+      }
+    }
     if (!this.ctx) {
       const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!Ctor) return;

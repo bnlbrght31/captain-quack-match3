@@ -1,5 +1,5 @@
 import type { App } from '../../app';
-import { getProfile, isLevelUnlocked, nextLevel, totalStars } from '../../game/save';
+import { getProfile, isLevelUnlocked, isSkipped, nextLevel, totalStars } from '../../game/save';
 import { LEVEL_SECTIONS, LEVELS } from '../../levels';
 import { h, type Screen } from '../dom';
 import { ICONS } from '../icons';
@@ -41,15 +41,16 @@ export function mapScreen(app: App, profileId: string): Screen {
     const stops = ids.map((id, k) => {
       const unlocked = isLevelUnlocked(profile, id);
       const stars = profile.levels[id]?.stars ?? 0;
+      const skipped = isSkipped(profile, id);
       const isCurrent = id === current && unlocked;
-      const label = unlocked ? `Level ${id}${stars ? `, ${stars} of 3 stars` : ''}` : `Level ${id}, locked`;
+      const label = unlocked ? `Level ${id}${stars ? `, ${stars} of 3 stars` : skipped ? ', skipped' : ''}` : `Level ${id}, locked`;
       const stop = h(
         'div',
         { class: 'map-stop', style: `left:${pts[k][0]}%;top:${pts[k][1]}px` },
         h(
           'button',
           {
-            class: `map-node ${unlocked ? '' : 'locked'} ${isCurrent ? 'current' : ''} ${stars ? 'done' : ''}`,
+            class: `map-node ${unlocked ? '' : 'locked'} ${isCurrent ? 'current' : ''} ${stars ? 'done' : ''} ${skipped ? 'skipped' : ''}`,
             type: 'button',
             disabled: !unlocked,
             'aria-label': label,
@@ -57,7 +58,11 @@ export function mapScreen(app: App, profileId: string): Screen {
           },
           unlocked ? h('span', { class: 'map-num' }, String(id)) : h('span', { class: 'map-lock', html: ICONS.lock }),
         ),
-        unlocked ? starRow(stars, 18, 'map-stars') : null,
+        skipped
+          ? h('span', { class: 'map-ring', html: ICONS.lifeRing })
+          : unlocked
+            ? starRow(stars, 18, 'map-stars')
+            : null,
         isCurrent ? h('span', { class: 'map-me' }, avatar(profile.avatar, 44, false)) : null,
       );
       if (isCurrent) currentEl = stop;

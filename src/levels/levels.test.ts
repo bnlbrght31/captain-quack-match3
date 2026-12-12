@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createRng, findMatches, hasValidMove, isFull } from '../engine';
-import { startLevel } from '../game/level';
+import { createRng, findMatches, hasValidMove, isFull, PIECE_TYPES } from '../engine';
+import { levelPieceTypes, startLevel } from '../game/level';
 import { getLevel, LEVELS } from './index';
 
 describe('the 30 levels in levels.json', () => {
@@ -26,6 +26,17 @@ describe('the 30 levels in levels.json', () => {
     for (const level of LEVELS.slice(0, 10)) {
       expect(typeof level.pieces === 'number' ? level.pieces : level.pieces.length).toBeLessThanOrEqual(5);
       expect(level.moves).toBeGreaterThanOrEqual(15);
+    }
+  });
+
+  it('shows every animal early: each is on at least 6 of levels 1–10 and a goal at least once', () => {
+    const early = LEVELS.slice(0, 10);
+    for (const animal of PIECE_TYPES) {
+      expect(early.filter((l) => levelPieceTypes(l).includes(animal)).length, animal).toBeGreaterThanOrEqual(6);
+      expect(
+        early.some((l) => l.goal.type === 'collect' && l.goal.targets.some((t) => t.piece === animal)),
+        animal,
+      ).toBe(true);
     }
   });
 

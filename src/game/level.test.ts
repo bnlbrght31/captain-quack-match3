@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { captainsBonus, captainsBonusRounds, createRng, findMatches, isFairBoard, isFull, makeMove, parseBoard, tapBooster, type MoveResult } from '../engine';
+import { captainsBonus, captainsBonusRounds, createRng, ENGINE_CONFIG, findMatches, isFairBoard, isFull, makeMove, parseBoard, tapBooster, type MoveResult } from '../engine';
 import {
   applyLevelMove,
   clearedByType,
@@ -127,6 +127,14 @@ describe("Captain's bonus", () => {
     expect(first.fires[0]).toHaveLength(5);
     expect(bonus.points).toBeGreaterThan(0);
     expect(bonus.state.score).toBe(s.score + bonus.points);
+  });
+
+  it('adds a fixed bonus for every move left, on top of what the rockets clear', () => {
+    const s = state();
+    const bonus = captainsBonus(s, 4, createRng(9))!;
+    const cleared = bonus.steps.reduce((sum, st) => sum + st.cleared.length, 0);
+    expect(bonus.steps[0].points).toBeGreaterThanOrEqual(4 * ENGINE_CONFIG.pointsPerMoveLeft);
+    expect(bonus.points).toBeGreaterThanOrEqual(4 * ENGINE_CONFIG.pointsPerMoveLeft + cleared * ENGINE_CONFIG.pointsPerPiece);
   });
 
   it("doesn't count as a move", () => {

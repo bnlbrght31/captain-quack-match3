@@ -910,6 +910,13 @@ body {
   font-weight: 800;
 }
 
+.results-hint {
+  margin: 12px 0 0;
+  font-size: 16px;
+  font-weight: 700;
+  opacity: 0.75;
+}
+
 /* ---- leaderboard ------------------------------------------------------------------------ */
 
 .leaderboard {
@@ -1391,6 +1398,18 @@ body {
   color: #7d8c9b;
   cursor: default;
   box-shadow: none;
+}
+
+.map-node.skipped {
+  opacity: 0.85;
+}
+
+/* A skipped level: a life ring where the stars would be. */
+.map-ring svg {
+  display: block;
+  width: 26px;
+  height: 26px;
+  filter: drop-shadow(0 1px 1px rgba(18, 53, 91, 0.3));
 }
 
 .map-num {

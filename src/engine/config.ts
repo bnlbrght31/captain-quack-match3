@@ -10,6 +10,11 @@ export const ENGINE_CONFIG = {
   maxGenerateAttempts: 1000,
   /** Attempts at rearranging the existing pieces before generating fresh ones. */
   maxShuffleAttempts: 200,
+  /**
+   * Captain's bonus: fixed points for every move left when a level's goal is done, on top of
+   * whatever the bonus rockets clear. Finishing faster always scores more, however they land.
+   */
+  pointsPerMoveLeft: 150,
 } as const;
 
 /** Cascade step 1 scores ×1, step 2 scores ×2, and so on. */

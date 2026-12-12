@@ -2,6 +2,7 @@ import { activationFor, type Activation, type BlastOptions } from './blast';
 import { cloneBoard, getPiece, isBooster, playablePositions } from './board';
 import { blastStep, resolveCascades, type CascadeStep } from './cascade';
 import { planCombo, type ComboKind, type Conversion } from './combos';
+import { ENGINE_CONFIG } from './config';
 import { createBoard, type NewBoardOptions } from './generate';
 import { checkSwap, hasValidMove, swapPieces, type SwapRejection } from './moves';
 import { shuffleInPlace, type Rng } from './rng';
@@ -116,7 +117,8 @@ export function tapBooster(state: GameState, pos: Pos, rng: Rng, options: MoveOp
 
 /**
  * Captain's bonus (levels): when the goal is done, each move left turns a random piece into
- * a rocket and they all fire for extra points. Doesn't count as a move. Null if no moves left.
+ * a rocket and they all fire for extra points, plus a fixed ENGINE_CONFIG.pointsPerMoveLeft
+ * per rocket (added to the first step). Doesn't count as a move. Null if no moves left.
  */
 export function captainsBonus(
   state: GameState,
@@ -144,7 +146,8 @@ export function captainsBonus(
     conversions.push({ pos, from, to });
     activations.push({ kind: 'rocket', origin: pos, orientation: to.orientation });
   }
-  const first = blastStep(board, activations, spots, rng, {}, conversions);
+  const blast = blastStep(board, activations, spots, rng, {}, conversions);
+  const first = { ...blast, points: blast.points + conversions.length * ENGINE_CONFIG.pointsPerMoveLeft };
   return finish(state, state.board, null, first, first.board, rng, [], false);
 }
 

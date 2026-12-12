@@ -24,16 +24,17 @@ const score = (n) => ({ type: 'score', score: n });
 // tier sets how hard calibration makes the level (see calibrate.ts).
 export const DESIGNS = [
   // ---- 1–10: very gentle (4–5 kinds of piece, small boards) ----
-  { name: 'Ahoy!', tier: 'gentle', shape: S.six, pieces: 4, goal: collect(['captain', 12]) },
-  { name: 'Moo Crew', tier: 'gentle', shape: S.seven, pieces: 4, goal: collect(['cow', 14]) },
-  { name: 'First Points', tier: 'gentle', shape: S.seven, pieces: 4, goal: score(1200) },
-  { name: 'Monkey Business', tier: 'gentle', shape: S.full, pieces: 4, goal: collect(['mono', 20]) },
-  { name: 'Dino Dash', tier: 'gentle', shape: S.corners, pieces: 4, goal: collect(['bigDino', 16]) },
-  { name: 'Deck Swab', tier: 'gentle', shape: S.full, pieces: 4, goal: score(1400) },
-  { name: 'Niña Says Hi', tier: 'gentle', shape: S.seven, pieces: 5, goal: collect(['ninaDino', 10]) },
-  { name: 'Diamond Deck', tier: 'gentle', shape: S.diamond, pieces: 5, goal: collect(['captain', 10], ['cow', 10]) },
-  { name: 'Sea Breeze', tier: 'gentle', shape: S.full, pieces: 5, goal: score(1000) },
-  { name: 'Captain’s Heart', tier: 'gentle', shape: S.heart, pieces: 5, goal: collect(['captain', 13]) },
+  // The line-up rotates so every animal is on at least 6 of these boards and is a goal at least once.
+  { name: 'Ahoy!', tier: 'gentle', shape: S.six, pieces: ['captain', 'cow', 'mono', 'bull'], goal: collect(['captain', 12]) },
+  { name: 'Moo Crew', tier: 'gentle', shape: S.seven, pieces: ['cow', 'bigDino', 'ninaDino', 'captain'], goal: collect(['cow', 14]) },
+  { name: 'First Points', tier: 'gentle', shape: S.seven, pieces: ['mono', 'bull', 'ninaDino', 'bigDino'], goal: score(1200) },
+  { name: 'Monkey Business', tier: 'gentle', shape: S.full, pieces: ['mono', 'captain', 'ninaDino', 'bull'], goal: collect(['mono', 20]) },
+  { name: 'Dino Dash', tier: 'gentle', shape: S.corners, pieces: ['bigDino', 'cow', 'mono', 'ninaDino'], goal: collect(['bigDino', 16]) },
+  { name: 'Deck Swab', tier: 'gentle', shape: S.full, pieces: ['captain', 'cow', 'bull', 'bigDino'], goal: score(1400) },
+  { name: 'Niña Says Hi', tier: 'gentle', shape: S.seven, pieces: ['ninaDino', 'captain', 'cow', 'mono', 'bull'], goal: collect(['ninaDino', 10]) },
+  { name: 'Diamond Deck', tier: 'gentle', shape: S.diamond, pieces: ['bull', 'cow', 'bigDino', 'ninaDino', 'mono'], goal: collect(['bull', 10], ['cow', 10]) },
+  { name: 'Sea Breeze', tier: 'gentle', shape: S.full, pieces: ['captain', 'bigDino', 'ninaDino', 'bull', 'mono'], goal: score(1000) },
+  { name: 'Captain’s Heart', tier: 'gentle', shape: S.heart, pieces: ['captain', 'cow', 'bigDino', 'ninaDino', 'bull'], goal: collect(['captain', 13]) },
   // ---- 11–20: getting going (5–6 kinds, shaped boards, two-piece goals) ----
   { name: 'Bull’s Eye', tier: 'medium', shape: S.full, pieces: 6, goal: collect(['bull', 12]) },
   { name: 'Donut Island', tier: 'medium', shape: S.donut, pieces: 5, goal: score(1500) },

@@ -12,7 +12,15 @@ import {
   type LevelRun,
 } from '../../game/level';
 import type { Unlock } from '../../game/achievements';
-import { getProfile, recordLevel, recordLevelWinStats, recordMoveStats } from '../../game/save';
+import {
+  canSkipLevel,
+  getProfile,
+  recordLevel,
+  recordLevelFail,
+  recordLevelWinStats,
+  recordMoveStats,
+  skipLevel,
+} from '../../game/save';
 import { getLevel, LEVELS } from '../../levels';
 import { PIECE_NAME, pieceUrl } from '../assets';
 import { h, type Screen } from '../dom';
@@ -279,6 +287,10 @@ export function levelScreen(app: App, profileId: string, levelId: number): Scree
   const lose = async () => {
     await wait(400);
     if (destroyed) return;
+    app.store.update((save) => recordLevelFail(save, profileId, levelId).save);
+    const next = levelId < LEVELS.length ? levelId + 1 : null;
+    const p = getProfile(app.store.data, profileId);
+    const offerSkip = next !== null && !!p && canSkipLevel(p, levelId);
     app.sfx.aww();
     const card = h(
       'div',
@@ -294,8 +306,23 @@ export function levelScreen(app: App, profileId: string, levelId: number): Scree
           'div',
           { class: 'dialog-buttons' },
           h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => app.showMap(profileId) }, 'Map'),
+          offerSkip
+            ? h(
+                'button',
+                {
+                  class: 'btn btn-secondary btn-skip',
+                  type: 'button',
+                  onclick: () => {
+                    app.store.update((save) => skipLevel(save, profileId, levelId));
+                    app.showLevel(profileId, next!);
+                  },
+                },
+                'Skip this level',
+              )
+            : null,
           h('button', { class: 'btn btn-primary', type: 'button', onclick: () => app.showLevel(profileId, levelId) }, 'Try again'),
         ),
+        offerSkip ? h('p', { class: 'results-hint' }, 'You can come back for stars any time.') : null,
       ),
     );
     el.append(card);
