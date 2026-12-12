@@ -310,6 +310,11 @@ export class GameController {
       await this.view.shuffle(result.shuffle);
     }
 
+    if (result.grew) {
+      this.sfx.grow();
+      await this.view.growSeaweed(result.grew.pos, result.grew.piece);
+    }
+
     this.state = result.state;
     this.view.sync(this.state.board);
     this.hud.setScore(this.state.score);
@@ -334,7 +339,7 @@ export class GameController {
     }
 
     // Matches: pieces that make a booster gather into its cell; the rest pop.
-    this.sfx.pop(step.step);
+    if (step.cleared.length > 0) this.sfx.pop(step.step);
     this.view.floatText(step.cleared.map((c) => c.pos), label);
     const gather = new Map<number, Pos>();
     for (const made of step.created) {
@@ -356,7 +361,8 @@ export class GameController {
     if (hits.length === 0) return;
     if (hits.some((h) => h.item === 'crate')) this.sfx.knock(hits.some((h) => h.item === 'crate' && h.left === 0));
     if (hits.some((h) => h.item === 'bubble')) this.sfx.bubble();
-    if (hits.some((h) => h.item === 'sand')) this.sfx.splash();
+    if (hits.some((h) => h.item === 'sand' || h.item === 'seaweed')) this.sfx.splash();
+    if (hits.some((h) => h.item === 'toy')) this.sfx.toyHome();
     await this.view.hitItems(hits);
   }
 

@@ -11,6 +11,7 @@ export const LEVEL_SECTIONS = [
   { from: 11, title: 'Open Sea' },
   { from: 21, title: 'Stormy Seas' },
   { from: 31, title: 'Toy Bay' },
+  { from: 46, title: 'Kelp Reef' },
 ];
 
 export function getLevel(id: number): LevelDef | undefined {

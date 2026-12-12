@@ -12,7 +12,7 @@ export interface Stats {
   starsEarned: number;
   threeStarWins: number;
   /** Special items cleared: crates broken, bubbles popped, sand washed away. */
-  items: { crate: number; bubble: number; sand: number };
+  items: { crate: number; bubble: number; sand: number; toy: number; seaweed: number };
 }
 
 export function emptyStats(): Stats {
@@ -24,7 +24,7 @@ export function emptyStats(): Stats {
     levelWins: 0,
     starsEarned: 0,
     threeStarWins: 0,
-    items: { crate: 0, bubble: 0, sand: 0 },
+    items: { crate: 0, bubble: 0, sand: 0, toy: 0, seaweed: 0 },
   };
 }
 
@@ -76,7 +76,7 @@ export function parseStats(x: unknown): Stats | null {
   base.starsEarned = count(s.starsEarned);
   base.threeStarWins = count(s.threeStarWins);
   const items = (s.items ?? {}) as Record<string, unknown>;
-  base.items = { crate: count(items.crate), bubble: count(items.bubble), sand: count(items.sand) };
+  base.items = { crate: count(items.crate), bubble: count(items.bubble), sand: count(items.sand), toy: count(items.toy), seaweed: count(items.seaweed) };
   return base;
 }
 
@@ -95,7 +95,13 @@ function combine(a: Stats, b: Stats, how: 'sum' | 'max'): Stats {
   out.levelWins = f(a.levelWins, b.levelWins);
   out.starsEarned = f(a.starsEarned, b.starsEarned);
   out.threeStarWins = f(a.threeStarWins, b.threeStarWins);
-  out.items = { crate: f(a.items.crate, b.items.crate), bubble: f(a.items.bubble, b.items.bubble), sand: f(a.items.sand, b.items.sand) };
+  out.items = {
+    crate: f(a.items.crate, b.items.crate),
+    bubble: f(a.items.bubble, b.items.bubble),
+    sand: f(a.items.sand, b.items.sand),
+    toy: f(a.items.toy, b.items.toy),
+    seaweed: f(a.items.seaweed, b.items.seaweed),
+  };
   return out;
 }
 

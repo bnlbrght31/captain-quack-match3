@@ -4,14 +4,21 @@ import { levelPieceTypes, startLevel } from '../game/level';
 import { getLevel, LEVELS } from './index';
 
 describe('the levels in levels.json', () => {
-  it('has 45 levels numbered 1 to 45', () => {
-    expect(LEVELS).toHaveLength(45);
+  it('has 60 levels numbered 1 to 60', () => {
+    expect(LEVELS).toHaveLength(60);
     LEVELS.forEach((l, i) => expect(l.id).toBe(i + 1));
-    expect(getLevel(45)?.id).toBe(45);
-    expect(getLevel(46)).toBeUndefined();
+    expect(getLevel(60)?.id).toBe(60);
+    expect(getLevel(61)).toBeUndefined();
   });
 
-  it('puts items only in the fourth sea (31–45), each with an items goal it can meet', () => {
+  it('keeps lost toys and seaweed for the fifth sea (46–60)', () => {
+    for (const level of LEVELS) {
+      const late = level.items?.some((r) => /[tg]/.test(r)) || (level.toys ?? 0) > 0;
+      if (late) expect(level.id).toBeGreaterThanOrEqual(46);
+    }
+  });
+
+  it('puts items only in the new seas (31–60), each with an items goal it can meet', () => {
     for (const level of LEVELS) {
       if (level.id <= 30) expect(level.items).toBeUndefined();
       else expect(level.goal.type).toBe('items');

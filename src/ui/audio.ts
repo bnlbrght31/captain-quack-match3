@@ -376,6 +376,21 @@ export class Sfx {
     this.tone('sine', 1800, 2400, t + 0.03, 0.04, 0.12);
   }
 
+  /** A happy toot as a lost toy reaches home. */
+  toyHome(): void {
+    const a = this.ready();
+    if (!a) return;
+    const t = a.ctx.currentTime;
+    [784, 988, 1175].forEach((f, i) => this.tone('triangle', f, f, t + i * 0.07, 0.12, 0.18));
+  }
+
+  /** A soft, squelchy creep as seaweed grows. */
+  grow(): void {
+    const a = this.ready();
+    if (!a) return;
+    this.tone('sine', 180, 320, a.ctx.currentTime, 0.25, 0.25);
+  }
+
   /** A little splash as sand washes away. */
   splash(): void {
     this.sweep(3500, 900, 0.3, 0.2, 1.2);

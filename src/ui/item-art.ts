@@ -52,8 +52,35 @@ const SAND_SVG = `<svg viewBox="0 0 100 100" aria-hidden="true">
 /** The item's picture for goals. */
 export function itemSvg(kind: ItemKind): string {
   if (kind === 'crate') return crateSvg(2);
+  if (kind === 'toy') return TOY_SVG;
+  if (kind === 'seaweed') return SEAWEED_SVG;
   if (kind === 'bubble') return `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="40" fill="#D8F1FF"/>${BUBBLE_SVG.replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg>`;
   return SAND_SVG;
 }
 
-export const ITEM_NAME: Record<ItemKind, string> = { crate: 'toy crates', bubble: 'soap bubbles', sand: 'sand' };
+export const ITEM_NAME: Record<ItemKind, string> = {
+  crate: 'toy crates',
+  bubble: 'soap bubbles',
+  sand: 'sand',
+  toy: 'lost toys',
+  seaweed: 'seaweed',
+};
+
+/** A little toy sailboat: falls like a piece, never matches. */
+export const TOY_SVG = `<svg viewBox="0 0 100 100" aria-hidden="true">
+  <path d="M50 14 V64" stroke="#8A5A2E" stroke-width="4"/>
+  <path d="M52 16 L80 58 H52 Z" fill="#FFFFFF" stroke="#C9D6E3" stroke-width="2"/>
+  <path d="M48 24 L26 58 H48 Z" fill="#FF6B6B"/>
+  <path d="M16 64 H84 L74 84 H26 Z" fill="#4AA8FF"/>
+  <path d="M16 64 H84 L82 68 H18 Z" fill="#FFD21F"/>
+  <circle cx="38" cy="74" r="3.5" fill="#fff"/><circle cx="50" cy="74" r="3.5" fill="#fff"/><circle cx="62" cy="74" r="3.5" fill="#fff"/>
+</svg>`;
+
+/** Wavy seaweed filling a cell. */
+export const SEAWEED_SVG = `<svg viewBox="0 0 100 100" aria-hidden="true">
+  <rect x="6" y="6" width="88" height="88" rx="22" fill="#2E8C6A"/>
+  <path d="M26 92 C14 70 38 58 24 34 C18 22 28 12 30 10" stroke="#7BD88F" stroke-width="10" fill="none" stroke-linecap="round"/>
+  <path d="M52 92 C64 72 40 56 54 32 C60 20 52 12 50 8" stroke="#A3E89A" stroke-width="10" fill="none" stroke-linecap="round"/>
+  <path d="M76 92 C66 76 86 62 74 42 C70 34 76 26 80 22" stroke="#7BD88F" stroke-width="9" fill="none" stroke-linecap="round"/>
+  <circle cx="64" cy="22" r="4" fill="#D8F1FF" opacity="0.8"/><circle cx="36" cy="52" r="3" fill="#D8F1FF" opacity="0.7"/>
+</svg>`;

@@ -53,6 +53,10 @@ export interface BlastOptions {
   goalTypes?: readonly PieceType[];
   /** Items the level goal still needs cleared. Helicopters fly to these first too. */
   goalItems?: readonly ItemKind[];
+  /** Seaweed levels: after a move that clears no seaweed, it grows onto a neighbor. */
+  seaweedGrows?: boolean;
+  /** Seaweed stops growing once this much is on the board. */
+  seaweedLimit?: number;
 }
 
 /** One hit on an item: a crate loses a layer (`left` = layers left), a bubble pops, sand washes away. */
@@ -88,7 +92,13 @@ export function hitItem(board: Board, pos: Pos, hits: ItemHit[]): boolean {
     hits.push({ pos: { ...pos }, item: 'bubble', left: 0 });
     return true;
   }
-  return false;
+  if (piece.seaweed) {
+    board.cells[pos.row][pos.col] = null;
+    hits.push({ pos: { ...pos }, item: 'seaweed', left: 0 });
+    return true;
+  }
+  // Lost toys can't be hit: nothing happens to them (they're collected at the bottom).
+  return !!piece.toy;
 }
 
 export interface BlastResult {
@@ -226,6 +236,7 @@ export function runBlast(
           return (
             (items.includes('crate') && piece?.crate !== undefined) ||
             (items.includes('bubble') && !!piece?.bubble) ||
+            (items.includes('seaweed') && !!piece?.seaweed) ||
             (items.includes('sand') && !!work.sand?.[p.row][p.col] && !!piece?.type)
           );
         })

@@ -23,9 +23,8 @@ import {
 import {
   applyLevelMove,
   goalItems,
-  goalItemsLeft,
   goalMet,
-  goalTypesLeft,
+  levelMoveOptions,
   parseLevels,
   startLevel,
   type LevelDef,
@@ -33,7 +32,7 @@ import {
 } from '../src/game/level';
 import { DESIGNS } from './levels-design.mjs';
 
-type Tier = 'gentle' | 'medium' | 'hard';
+type Tier = 'gentle' | 'medium' | 'hard' | 'expert';
 type Bot = 'kid' | 'smart';
 type Played = Extract<MoveResult, { accepted: true }>;
 
@@ -41,13 +40,13 @@ const RUNS: Record<Bot, number> = { kid: 60, smart: 24 };
 const CAP = 70; // moves allowed while measuring how many a goal takes
 
 /** Share of kid-bot games the move limit should be enough for, by tier. */
-const KID_WIN: Record<Tier, number> = { gentle: 0.98, medium: 0.85, hard: 0.6 };
+const KID_WIN: Record<Tier, number> = { gentle: 0.98, medium: 0.85, hard: 0.6, expert: 0 };
 /** Extra moves on top, so the gentle ones never feel tight. */
-const SPARE: Record<Tier, number> = { gentle: 3, medium: 1, hard: 0 };
+const SPARE: Record<Tier, number> = { gentle: 3, medium: 1, hard: 0, expert: 2 };
 /** The big-kid bot must win at least this often. */
 const SMART_WIN = 0.95;
 /** Share of smart-bot wins that must reach the 3rd star, by tier. */
-const SMART_3STAR: Record<Tier, number> = { gentle: 0.9, medium: 0.75, hard: 0.6 };
+const SMART_3STAR: Record<Tier, number> = { gentle: 0.9, medium: 0.75, hard: 0.6, expert: 0.6 };
 /** On gentle levels, about this share of kid-bot wins should reach the 3rd star. */
 const KID_3STAR_GENTLE = 0.5;
 /** Every level gets at least this many moves, so there's time to play and a Captain's bonus. */
@@ -65,7 +64,7 @@ function options(run: LevelRun): Option[] {
 }
 
 function play(run: LevelRun, o: Option, rng: Rng): Played | null {
-  const opts = { goalTypes: goalTypesLeft(run), goalItems: goalItemsLeft(run) };
+  const opts = levelMoveOptions(run);
   const r = o.kind === 'swap' ? makeMove(run.state, o.a, o.b, rng, opts) : tapBooster(run.state, o.at, rng, opts);
   return r.accepted ? r : null;
 }
@@ -73,7 +72,10 @@ function play(run: LevelRun, o: Option, rng: Rng): Played | null {
 /** How much a played move moved the goal along (score goals: points). */
 function progress(before: LevelRun, after: LevelRun): number {
   const have = (r: LevelRun) => goalItems(r).reduce((s, g) => s + g.have, 0);
-  return have(after) - have(before);
+  // Lost toys: a player who knows the goal clears under them, so getting them lower counts too.
+  const toyDepth = (r: LevelRun) => r.state.board.cells.reduce((sum, row, i) => sum + row.filter((p) => p?.toy).length * (i + 1), 0);
+  // One row lower is worth a third of a goal item (a toy that reaches home counts as one).
+  return have(after) - have(before) + Math.max(0, toyDepth(after) - toyDepth(before)) * 0.34;
 }
 
 function chooseMove(bot: Bot, run: LevelRun, rng: Rng): Option | null {
@@ -163,6 +165,7 @@ test('calibrate levels', { timeout: 30 * 60_000 }, () => {
       goal: d.goal,
       stars: [1e9, 2e9],
       ...(d.items && { items: d.items }),
+      ...(d.toys && { toys: d.toys }),
     };
 
     // Pass 1: how many moves does the goal take?
@@ -173,7 +176,12 @@ test('calibrate levels', { timeout: 30 * 60_000 }, () => {
       });
     const kidNeeds = needed('kid');
     const smartNeeds = needed('smart');
-    let moves = Math.ceil(quantile(kidNeeds, KID_WIN[tier])) + SPARE[tier];
+    // Expert levels (lost toys, seaweed: ages 7+) are sized for a player who plays to the goal.
+    // The smart bot plays close to perfectly, so real players get 30% more moves than it needs.
+    let moves =
+      tier === 'expert'
+        ? Math.ceil(quantile(smartNeeds, 0.9) * 1.3) + SPARE[tier]
+        : Math.ceil(quantile(kidNeeds, KID_WIN[tier])) + SPARE[tier];
     moves = Math.max(moves, Math.ceil(quantile(smartNeeds, SMART_WIN)), MIN_MOVES);
     if (!Number.isFinite(moves)) moves = CAP;
 
@@ -190,7 +198,7 @@ test('calibrate levels', { timeout: 30 * 60_000 }, () => {
     // SMART_3STAR of their wins; on gentle levels a random player should get it about half the time.
     let s3 = lowQuantile(smartScores, 1 - SMART_3STAR[tier]);
     if (tier === 'gentle') s3 = Math.min(s3, lowQuantile(kidScores, 1 - KID_3STAR_GENTLE));
-    let s2 = quantile(kidScores, tier === 'gentle' ? 0.4 : 0.5);
+    let s2 = tier === 'expert' ? quantile(smartScores, 0.25) : quantile(kidScores, tier === 'gentle' ? 0.4 : 0.5);
     const floor = d.goal.type === 'score' ? d.goal.score * 1.1 : 0;
     s2 = Math.max(s2, floor);
     // Keep the 3rd star clearly above the 2nd, lowering the 2nd if needed.
@@ -217,7 +225,7 @@ test('calibrate levels', { timeout: 30 * 60_000 }, () => {
   });
 
   parseLevels(levels); // same checks the game runs
-  const json = levels.map(({ id, name, moves, shape, pieces, goal, stars, items }) => ({
+  const json = levels.map(({ id, name, moves, shape, pieces, goal, stars, items, toys }) => ({
     id,
     name,
     moves,
@@ -226,6 +234,7 @@ test('calibrate levels', { timeout: 30 * 60_000 }, () => {
     goal,
     stars,
     ...(items && { items }),
+    ...(toys && { toys }),
   }));
   writeFileSync('src/levels/levels.json', JSON.stringify(json, null, 2) + '\n');
   writeFileSync('tools/calibration-report.md', report.join('\n') + '\n');

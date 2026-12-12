@@ -18,7 +18,7 @@ import { PIECE_NAME, POP_COLOR, TILE_TINT, pieceUrl, type Frame } from './assets
 import { BOOSTER_NAME, boosterSvg } from './booster-art';
 import { Particles } from './particles';
 import { toolSvg } from './tool-art';
-import { BUBBLE_SVG, crateSvg } from './item-art';
+import { BUBBLE_SVG, crateSvg, SEAWEED_SVG, TOY_SVG } from './item-art';
 import { TIMING } from './timing';
 
 interface PieceEl {
@@ -163,7 +163,12 @@ export class BoardView {
     el.style.transform = this.transform(pos);
     const tile = document.createElement('div');
     let img: HTMLImageElement | null = null;
-    if (piece.crate !== undefined) {
+    if (piece.toy || piece.seaweed) {
+      tile.className = `tile item-tile ${piece.toy ? 'toy' : 'seaweed'}`;
+      tile.innerHTML = piece.toy ? TOY_SVG : SEAWEED_SVG;
+      tile.setAttribute('role', 'img');
+      tile.setAttribute('aria-label', piece.toy ? 'Lost toy boat' : 'Seaweed');
+    } else if (piece.crate !== undefined) {
       tile.className = 'tile crate';
       tile.innerHTML = crateSvg(piece.crate);
       tile.setAttribute('role', 'img');
@@ -188,6 +193,17 @@ export class BoardView {
     if (piece.bubble) this.dressItem(p, piece);
     this.pieces.set(piece.id, p);
     return p;
+  }
+
+  /** Seaweed creeps onto a piece: the piece is swapped for a seaweed tile that grows in. */
+  async growSeaweed(pos: Pos, piece: Piece): Promise<void> {
+    const old = this.at(pos);
+    if (old) {
+      old.el.remove();
+      this.pieces.delete(old.piece.id);
+    }
+    const p = this.createPiece(piece, pos);
+    await done(p.tile.animate([{ transform: 'scale(0.2) rotate(-30deg)' }, { transform: 'scale(1.15) rotate(6deg)', offset: 0.7 }, { transform: 'scale(1)' }], { duration: 380, easing: 'ease-out' }));
   }
 
   /** Show a crate's current layers, or add/remove a piece's bubble. */
@@ -227,6 +243,21 @@ export class BoardView {
         }
         const p = this.at(hit.pos);
         if (!p) return;
+        if (hit.item === 'toy') {
+          // Home! The boat sails down off the board.
+          await done(p.el.animate([{ transform: this.transform(hit.pos), opacity: 1 }, { transform: `${this.transform({ row: hit.pos.row + 1.2, col: hit.pos.col })} rotate(12deg)`, opacity: 0 }], { duration: 420, easing: 'ease-in' }));
+          this.particles.burst(x, y, '#FFD21F', this.cell, 14);
+          p.el.remove();
+          this.pieces.delete(p.piece.id);
+          return;
+        }
+        if (hit.item === 'seaweed') {
+          this.particles.burst(x, y, '#7BD88F', this.cell, 12);
+          await done(p.tile.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(0.4) rotate(-20deg)', opacity: 0 }], { duration: 240, easing: 'ease-in' }));
+          p.el.remove();
+          this.pieces.delete(p.piece.id);
+          return;
+        }
         if (hit.item === 'bubble') {
           const cover = p.el.querySelector<HTMLElement>('.bubble-cover');
           this.particles.burst(x, y, '#D8F1FF', this.cell, 12);

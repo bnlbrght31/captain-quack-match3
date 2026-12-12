@@ -7,7 +7,7 @@ import { createBoard, type NewBoardOptions } from './generate';
 import { checkSwap, hasValidMove, swapPieces, type SwapRejection } from './moves';
 import { shuffleInPlace, type Rng } from './rng';
 import { shuffleBoard, type ShuffleResult } from './shuffle';
-import type { Board, BoosterPiece, Pos } from './types';
+import type { Board, BoosterPiece, Piece, Pos } from './types';
 
 export interface GameState {
   board: Board;
@@ -42,6 +42,8 @@ export type MoveResult =
       shuffle: ShuffleResult | null;
       /** The fan: the board right after every free piece was rearranged, before matches clear. */
       fanned?: Board;
+      /** Seaweed levels: where seaweed grew after this move (it missed every seaweed). */
+      grew?: { pos: Pos; piece: Piece };
     };
 
 /** Settle the board after step 1, shuffle if stuck, and build the result. */
@@ -92,7 +94,7 @@ export function makeMove(state: GameState, a: Pos, b: Pos, rng: Rng, options: Mo
     // The moving booster (from a) lands on b: the combo is centered there.
     const plan = planCombo(swapped, b, a, pa, pb, rng);
     const first = blastStep(plan.board, plan.activations, plan.consumed, rng, options, plan.conversions);
-    return finish(state, swapped, plan.combo, first, first.board, rng, []);
+    return growAfter(finish(state, swapped, plan.combo, first, first.board, rng, []), rng, options);
   }
 
   const booster = isBooster(pa) ? pa : isBooster(pb) ? pb : null;
@@ -102,10 +104,10 @@ export function makeMove(state: GameState, a: Pos, b: Pos, rng: Rng, options: Mo
     const other = booster === pa ? pb : pa;
     const act = activationFor(booster, landed, other.type ?? null);
     const first = blastStep(swapped, [act], [landed], rng, options);
-    return finish(state, swapped, null, first, first.board, rng, []);
+    return growAfter(finish(state, swapped, null, first, first.board, rng, []), rng, options);
   }
 
-  return finish(state, swapped, null, null, swapped, rng, [a, b]);
+  return growAfter(finish(state, swapped, null, null, swapped, rng, [a, b]), rng, options);
 }
 
 /** Tap a booster to fire it where it stands. Uses a move. */
@@ -114,7 +116,43 @@ export function tapBooster(state: GameState, pos: Pos, rng: Rng, options: MoveOp
   if (!piece) return { accepted: false, reason: 'no-piece', state };
   if (!piece.booster) return { accepted: false, reason: 'not-booster', state };
   const first = blastStep(state.board, [activationFor(piece, pos)], [pos], rng, options);
-  return finish(state, state.board, null, first, first.board, rng, []);
+  return growAfter(finish(state, state.board, null, first, first.board, rng, []), rng, options);
+}
+
+/**
+ * Seaweed grows onto a neighboring character after a move that cleared none of it. It never
+ * grows if that would leave the player with no move.
+ */
+export function growSeaweed(board: Board, rng: Rng): { board: Board; pos: Pos; piece: Piece } | null {
+  const spots: Pos[] = [];
+  for (let row = 0; row < board.rows; row++) {
+    for (let col = 0; col < board.cols; col++) {
+      if (!board.cells[row][col]?.seaweed) continue;
+      for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        const p = { row: row + dr, col: col + dc };
+        if (isPlayable(board, p) && canMatch(board.cells[p.row][p.col])) spots.push(p);
+      }
+    }
+  }
+  for (const pos of shuffleInPlace(rng, spots)) {
+    const next = cloneBoard(board);
+    const piece: Piece = { id: next.nextId++, seaweed: true };
+    next.cells[pos.row][pos.col] = piece;
+    if (hasValidMove(next)) return { board: next, pos, piece };
+  }
+  return null;
+}
+
+function growAfter(result: Extract<MoveResult, { accepted: true }>, rng: Rng, options: MoveOptions): Extract<MoveResult, { accepted: true }> {
+  if (!options.seaweedGrows) return result;
+  if (result.steps.some((st) => st.hits.some((h) => h.item === 'seaweed'))) return result;
+  if (options.seaweedLimit !== undefined) {
+    const now = result.state.board.cells.reduce((n, row) => n + row.filter((p) => p?.seaweed).length, 0);
+    if (now >= options.seaweedLimit) return result;
+  }
+  const g = growSeaweed(result.state.board, rng);
+  if (!g) return result;
+  return { ...result, state: { ...result.state, board: g.board }, grew: { pos: g.pos, piece: g.piece } };
 }
 
 /**

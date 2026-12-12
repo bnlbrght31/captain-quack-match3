@@ -1,4 +1,5 @@
 import { cloneBoard, isFixed } from './board';
+import { ENGINE_CONFIG } from './config';
 import { pick, type Rng } from './rng';
 import type { Board, Piece, Pos } from './types';
 
@@ -59,7 +60,7 @@ export function refill(board: Board, rng: Rng): { board: Board; spawns: Spawn[] 
       if (next.playable[row][col] && next.cells[row][col] === null) emptyRows.push(row);
     }
     emptyRows.forEach((row, i) => {
-      const piece: Piece = { id: next.nextId++, type: pick(rng, next.pieceTypes) };
+      const piece = newRefillPiece(next, rng);
       next.cells[row][col] = piece;
       spawns.push({ piece, pos: { row, col }, fromRow: i - emptyRows.length });
     });
@@ -144,7 +145,7 @@ export function settleWithItems(board: Board, rng: Rng): { board: Board; falls: 
         }
       }
       if (top < 0 || next.cells[top][col]) continue;
-      const piece: Piece = { id: next.nextId++, type: pick(rng, next.pieceTypes) };
+      const piece = newRefillPiece(next, rng);
       next.cells[top][col] = piece;
       spawned.set(piece.id, { piece, col, order: spawned.size });
       made = true;
@@ -206,4 +207,19 @@ export function settleWithItems(board: Board, rng: Rng): { board: Board; falls: 
     }
   }
   return { board: next, falls, spawns };
+}
+
+/**
+ * A new piece for a refill slot: usually a random character; on lost-toy levels, now and
+ * then a toy (at most two on the board at once, and only while the level has toys to send).
+ */
+export function newRefillPiece(board: Board, rng: Rng): Piece {
+  if (board.toysToSpawn && board.toysToSpawn > 0 && rng() < ENGINE_CONFIG.toyChance) {
+    const onBoard = board.cells.reduce((n, row) => n + row.filter((p) => p?.toy).length, 0);
+    if (onBoard < 2) {
+      board.toysToSpawn -= 1;
+      return { id: board.nextId++, toy: true };
+    }
+  }
+  return { id: board.nextId++, type: pick(rng, board.pieceTypes) };
 }

@@ -16,8 +16,8 @@ Safari, so players made while trying the game in Safari won't appear in the inst
 
 ## What's in the game
 
-- **Levels:** 45 levels across four seas (the fourth, Toy Bay, adds toy crates, soap bubbles
-  and sand), with 1–3 stars, the Captain's bonus, and a crying
+- **Levels:** 60 levels across five seas (Toy Bay adds toy crates, soap bubbles and sand; Kelp
+  Reef adds lost toy boats to steer home and seaweed that grows), with 1–3 stars, the Captain's bonus, and a crying
   cow when you run out of moves. Levels 1–10 are gentle enough for a 5-year-old. After five
   failed tries on a level, the kid can skip it and come back for stars later.
 - **Booster panel (levels only):** pick axe (one cell), rocket (a row), anchor (a column) and

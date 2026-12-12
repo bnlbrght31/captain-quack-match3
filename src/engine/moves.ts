@@ -20,7 +20,7 @@ export type SwapRejection = 'not-adjacent' | 'no-piece' | 'no-match' | 'fixed';
 
 /**
  * Why a swap isn't allowed, or null if it is: adjacent, two pieces, and it either makes a
- * match or moves a booster (swapping a booster always fires it).
+ * match, moves a booster (swapping a booster always fires it) or moves a lost toy.
  */
 export function checkSwap(board: Board, a: Pos, b: Pos): SwapRejection | null {
   if (!areAdjacent(a, b)) return 'not-adjacent';
@@ -29,6 +29,8 @@ export function checkSwap(board: Board, a: Pos, b: Pos): SwapRejection | null {
   if (!pa || !pb) return 'no-piece';
   if (isFixed(pa) || isFixed(pb)) return 'fixed';
   if (pa.booster || pb.booster) return null;
+  // A lost toy can be steered: it swaps with any neighbor, match or not (it still uses a move).
+  if (pa.toy || pb.toy) return null;
   const swapped = swapPieces(board, a, b);
   const makesMatch = findMatches(swapped).some((g) =>
     g.cells.some((p) => samePos(p, a) || samePos(p, b)),

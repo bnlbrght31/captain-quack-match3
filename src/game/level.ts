@@ -7,13 +7,14 @@ import {
   type BoardItems,
   type GameState,
   type ItemKind,
+  type MoveOptions,
   type MoveResult,
   type PieceType,
   type Pos,
   type Rng,
 } from '../engine';
 
-export const ITEM_KINDS: readonly ItemKind[] = ['crate', 'bubble', 'sand'];
+export const ITEM_KINDS: readonly ItemKind[] = ['crate', 'bubble', 'sand', 'toy', 'seaweed'];
 
 export type Goal =
   | { type: 'collect'; targets: { piece: PieceType; count: number }[] }
@@ -27,7 +28,9 @@ export type Goal =
  * - `pieces`: how many kinds of piece (fewer is easier), or exactly which ones.
  * - `stars`: the scores for the 2nd and 3rd star. Finishing the goal earns the 1st.
  * - `items` (item levels): rows the same size as the shape, one letter per cell:
- *   `.` none, `1`–`3` a crate with that many layers, `b` a bubble, `s` sand, `B` a bubble on sand.
+ *   `.` none, `1`–`3` a crate with that many layers, `b` a bubble, `s` sand, `B` a bubble on sand,
+ *   `t` a lost toy, `g` seaweed.
+ * - `toys` (lost-toy levels): how many toys to bring home in all (more drop in from the top).
  */
 export interface LevelDef {
   id: number;
@@ -38,6 +41,7 @@ export interface LevelDef {
   goal: Goal;
   stars: [number, number];
   items?: string[];
+  toys?: number;
 }
 
 /** A level being played. */
@@ -58,20 +62,23 @@ export interface GoalItem {
   need: number;
 }
 
-const noItems = (): Record<ItemKind, number> => ({ crate: 0, bubble: 0, sand: 0 });
+const noItems = (): Record<ItemKind, number> => ({ crate: 0, bubble: 0, sand: 0, toy: 0, seaweed: 0 });
 
 /** The items a level's grid places. */
 export function levelItems(level: LevelDef): BoardItems | null {
   if (!level.items) return null;
-  const items: Required<BoardItems> = { crates: [], bubbles: [], sand: [] };
+  const items: Required<BoardItems> = { crates: [], bubbles: [], sand: [], toys: [], seaweed: [], toysToSpawn: 0 };
   level.items.forEach((line, row) =>
     [...line].forEach((ch, col) => {
       const pos = { row, col };
       if (ch >= '1' && ch <= '3') items.crates.push({ pos, layers: Number(ch) });
       if (ch === 'b' || ch === 'B') items.bubbles.push(pos);
       if (ch === 's' || ch === 'B') items.sand.push(pos);
+      if (ch === 't') items.toys.push(pos);
+      if (ch === 'g') items.seaweed.push(pos);
     }),
   );
+  items.toysToSpawn = Math.max(0, (level.toys ?? 0) - items.toys.length);
   return items;
 }
 
@@ -96,6 +103,8 @@ export function startLevel(level: LevelDef, rng: Rng): LevelRun {
     itemsTotal.crate = items.crates?.length ?? 0;
     itemsTotal.bubble = items.bubbles?.length ?? 0;
     itemsTotal.sand = items.sand?.length ?? 0;
+    itemsTotal.toy = level.toys ?? 0;
+    itemsTotal.seaweed = items.seaweed?.length ?? 0;
   }
   return { level, state: { board, score: 0, movesMade: 0 }, movesLeft: level.moves, collected: {}, itemsTotal, itemsCleared: noItems() };
 }
@@ -126,8 +135,10 @@ export function applyLevelMove(run: LevelRun, result: Extract<MoveResult, { acce
   for (const step of result.steps) {
     for (const hit of step.hits ?? []) if (hit.left === 0) itemsCleared[hit.item] += 1; // a crate counts once it breaks
   }
+  // Seaweed that grew is more seaweed to clear.
+  const itemsTotal = result.grew ? { ...run.itemsTotal, seaweed: run.itemsTotal.seaweed + 1 } : run.itemsTotal;
   const usedMove = result.state.movesMade > run.state.movesMade;
-  return { ...run, state: result.state, movesLeft: Math.max(0, run.movesLeft - (usedMove ? 1 : 0)), collected, itemsCleared };
+  return { ...run, state: result.state, movesLeft: Math.max(0, run.movesLeft - (usedMove ? 1 : 0)), collected, itemsCleared, itemsTotal };
 }
 
 export function goalItems(run: LevelRun): GoalItem[] {
@@ -158,6 +169,13 @@ export function goalTypesLeft(run: LevelRun): PieceType[] {
 export function goalItemsLeft(run: LevelRun): ItemKind[] {
   if (run.level.goal.type !== 'items') return [];
   return run.level.goal.items.filter((i) => run.itemsCleared[i] < run.itemsTotal[i]);
+}
+
+/** The per-move engine settings for a level run: helicopter targets, and whether seaweed grows. */
+export function levelMoveOptions(run: LevelRun): MoveOptions {
+  const seaweed = (run.level.items ?? []).reduce((n, r) => n + [...r].filter((ch) => ch === 'g').length, 0);
+  // Seaweed grows after every miss, but never past three times what the level started with.
+  return { goalTypes: goalTypesLeft(run), goalItems: goalItemsLeft(run), seaweedGrows: seaweed > 0, seaweedLimit: seaweed * 3 };
 }
 
 /** 0 stars without the goal; 1 for the goal, plus one for each star score reached. */
@@ -204,8 +222,8 @@ export function parseLevels(data: unknown): LevelDef[] {
     if (l.items !== undefined) {
       const { rows, cols } = levelShape(level);
       const grid = l.items;
-      if (!Array.isArray(grid) || grid.length !== rows || !grid.every((r) => typeof r === 'string' && r.length === cols && /^[.123bsB]+$/.test(r))) {
-        fail('items must be rows the size of the shape, using . 1 2 3 b s B');
+      if (!Array.isArray(grid) || grid.length !== rows || !grid.every((r) => typeof r === 'string' && r.length === cols && /^[.123bsBtg]+$/.test(r))) {
+        fail('items must be rows the size of the shape, using . 1 2 3 b s B t g');
       }
       (grid as string[]).forEach((r, row) =>
         [...r].forEach((ch, col) => {
@@ -220,8 +238,13 @@ export function parseLevels(data: unknown): LevelDef[] {
       }
       const placed = levelItems(level);
       for (const k of kinds as ItemKind[]) {
-        const n = k === 'crate' ? placed?.crates?.length : k === 'bubble' ? placed?.bubbles?.length : placed?.sand?.length;
-        if (!n) fail(`the goal needs ${k} but the board has none`);
+        const n =
+          k === 'crate' ? placed?.crates?.length
+          : k === 'bubble' ? placed?.bubbles?.length
+          : k === 'sand' ? placed?.sand?.length
+          : k === 'seaweed' ? placed?.seaweed?.length
+          : level.toys;
+        if (!n) fail(`the goal needs ${k} but the level has none`);
       }
     }
     if (goal!.type === 'collect') {

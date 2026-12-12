@@ -273,6 +273,27 @@ body {
   inset: calc(var(--cell) * 0.13);
 }
 
+.tile.item-tile {
+  background: none;
+  box-shadow: none;
+}
+
+.tile.item-tile svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.tile.toy svg {
+  animation: toy-bob 2.2s ease-in-out infinite;
+}
+
+@keyframes toy-bob {
+  50% {
+    transform: translateY(-4%) rotate(-4deg);
+  }
+}
+
 .tile.crate {
   inset: calc(var(--cell) * 0.02);
   background: none;
@@ -2210,6 +2231,10 @@ body {
 
 .map-section-4 .map-node {
   background: #f08c3a;
+}
+
+.map-section-5 .map-node {
+  background: #2e8c6a;
 }
 
 /* Finished stops keep their sea's color (stars show underneath); only the next one glows yellow. */

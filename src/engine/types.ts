@@ -17,6 +17,8 @@ export interface ColorPiece {
   type: PieceType;
   booster?: undefined;
   crate?: undefined;
+  toy?: undefined;
+  seaweed?: undefined;
   /** Inside a soap bubble: can't be swapped, matched or moved until a hit pops the bubble. */
   bubble?: boolean;
 }
@@ -27,6 +29,8 @@ export interface BoosterPiece {
   type?: undefined;
   crate?: undefined;
   bubble?: undefined;
+  toy?: undefined;
+  seaweed?: undefined;
   booster: BoosterKind;
   /** Rockets only: which way they fly. */
   orientation?: Orientation;
@@ -38,14 +42,38 @@ export interface CratePiece {
   type?: undefined;
   booster?: undefined;
   bubble?: undefined;
+  toy?: undefined;
+  seaweed?: undefined;
   /** Layers left (1 cardboard, 2 wood, 3 wood with rope). */
   crate: number;
 }
 
-export type Piece = ColorPiece | BoosterPiece | CratePiece;
+/** A lost toy boat: falls and swaps like a piece but never matches. Collected at the bottom. */
+export interface ToyPiece {
+  id: number;
+  type?: undefined;
+  booster?: undefined;
+  bubble?: undefined;
+  crate?: undefined;
+  seaweed?: undefined;
+  toy: true;
+}
+
+/** Seaweed: solid like a crate (one hit clears it), and it grows after a move that misses it. */
+export interface SeaweedPiece {
+  id: number;
+  type?: undefined;
+  booster?: undefined;
+  bubble?: undefined;
+  crate?: undefined;
+  toy?: undefined;
+  seaweed: true;
+}
+
+export type Piece = ColorPiece | BoosterPiece | CratePiece | ToyPiece | SeaweedPiece;
 
 /** Items on the board (special-item levels): what a hit can knock, pop or wash. */
-export type ItemKind = 'crate' | 'bubble' | 'sand';
+export type ItemKind = 'crate' | 'bubble' | 'sand' | 'toy' | 'seaweed';
 
 /** A board coordinate. Row 0 is the top row; col 0 is the left column. */
 export interface Pos {
@@ -71,6 +99,8 @@ export interface Board {
   nextId: number;
   /** Sand under some cells (item levels only): washed away by a match or blast on top. */
   sand?: boolean[][];
+  /** Lost-toy levels: how many more toys may still drop in from the top. */
+  toysToSpawn?: number;
 }
 
 /** Two cells the player is trying to swap. */

@@ -15,6 +15,10 @@ export const ENGINE_CONFIG = {
    * whatever the bonus rockets clear. Finishing faster always scores more, however they land.
    */
   pointsPerMoveLeft: 150,
+  /** Points for bringing a lost toy home. */
+  pointsPerToy: 100,
+  /** Chance a refill slot drops in a lost toy (while the level still has toys to send). */
+  toyChance: 0.35,
 } as const;
 
 /** Cascade step 1 scores ×1, step 2 scores ×2, and so on. */

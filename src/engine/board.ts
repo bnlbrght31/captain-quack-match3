@@ -43,7 +43,7 @@ export function isBooster(p: Piece | null | undefined): p is BoosterPiece {
 
 /** Crates and bubbled pieces stay put: they never fall, swap or get shuffled. */
 export function isFixed(p: Piece | null | undefined): boolean {
-  return !!p && (p.crate !== undefined || p.bubble === true);
+  return !!p && (p.crate !== undefined || p.bubble === true || p.seaweed === true);
 }
 
 /** A piece that can match: a character not inside a bubble. */
@@ -69,6 +69,7 @@ export function cloneBoard(board: Board): Board {
     pieceTypes: [...board.pieceTypes],
     nextId: board.nextId,
     ...(board.sand && { sand: board.sand.map((row) => [...row]) }),
+    ...(board.toysToSpawn !== undefined && { toysToSpawn: board.toysToSpawn }),
   };
 }
 
@@ -136,7 +137,8 @@ export function emptyBoard(shape: BoardShape): Board {
  * Build a board from rows of letters, e.g. `['CWM', 'D#N', 'B.C']`.
  * Letters are pieces (see PIECE_LETTERS), `#` is blocked, `.` is empty. Spaces are ignored.
  * Boosters: `*` rainbow, `@` bomb, `-` horizontal rocket, `|` vertical rocket, `^` helicopter.
- * Items: `1`–`3` a crate with that many layers; a lowercase piece letter is that piece in a bubble.
+ * Items: `1`–`3` a crate with that many layers; a lowercase piece letter is that piece in a bubble;
+ * `t` a lost toy; `g` seaweed.
  * `sand` (optional): rows of `s` (sand) and `.` (none), same size.
  * Piece ids are assigned 1, 2, 3… in row-major order.
  */
@@ -168,6 +170,14 @@ export function parseBoard(lines: string[], pieceTypes: readonly PieceType[] = P
         board.cells[r][c] = { id: board.nextId++, crate: Number(ch) };
         return;
       }
+      if (ch === 't') {
+        board.cells[r][c] = { id: board.nextId++, toy: true };
+        return;
+      }
+      if (ch === 'g') {
+        board.cells[r][c] = { id: board.nextId++, seaweed: true };
+        return;
+      }
       const bubbled = LETTER_TO_PIECE[ch.toUpperCase()] && ch !== ch.toUpperCase();
       const type = LETTER_TO_PIECE[ch.toUpperCase()];
       if (!type) throw new Error(`Unknown piece letter '${ch}' at (${r}, ${c})`);
@@ -187,6 +197,8 @@ export function boardToString(board: Board): string {
           if (!board.playable[r][c]) return BLOCKED_CHAR;
           if (!piece) return EMPTY_CHAR;
           if (piece.crate !== undefined) return String(piece.crate);
+          if (piece.toy) return 't';
+          if (piece.seaweed) return 'g';
           if (piece.booster) return boosterChar(piece);
           return piece.bubble ? PIECE_LETTERS[piece.type].toLowerCase() : PIECE_LETTERS[piece.type];
         })

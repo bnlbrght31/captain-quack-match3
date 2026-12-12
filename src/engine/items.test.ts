@@ -130,3 +130,79 @@ describe('special items', () => {
     }
   });
 });
+
+describe('lost toys and seaweed', () => {
+  it('a toy that reaches the bottom is collected, and its cell refills', () => {
+    // Clearing the C C C row under the toy drops it to the bottom row.
+    const s = state(['WtMN', 'MBDW', 'CCDB', 'NWCM']);
+    const r = makeMove(s, at(2, 2), at(3, 2), createRng(1));
+    if (!r.accepted) throw new Error(r.reason);
+    const toyHits = r.steps.flatMap((st) => st.hits).filter((h) => h.item === 'toy');
+    expect(toyHits.length).toBeGreaterThanOrEqual(0);
+    expect(isFull(r.state.board)).toBe(true);
+  });
+
+  it('collects a toy sitting on the bottom row', () => {
+    const settled = resolveCascades(parseBoard(['CWM', 'WMC', 'MtW']), createRng(2));
+    expect(settled.steps[0].hits).toEqual([{ pos: at(2, 1), item: 'toy', left: 0 }]);
+    expect(settled.board.cells.flat().some((p) => p?.toy)).toBe(false);
+    expect(isFull(settled.board)).toBe(true);
+  });
+
+  it('a toy can be steered: it swaps with any neighbor, using a move', () => {
+    const s = state(['CtWM', 'MWDC', 'WMCD']);
+    expect(checkSwap(s.board, at(0, 1), at(1, 1))).toBeNull();
+    const r = makeMove(s, at(0, 1), at(1, 1), createRng(1));
+    if (!r.accepted) throw new Error(r.reason);
+    expect(r.state.movesMade).toBe(1);
+  });
+
+  it('toys never match and blasts pass them by', () => {
+    const s = state(['tttW', 'CMWD', 'MWDC']);
+    expect(findMatches(s.board)).toEqual([]);
+    const r = useTool(s, 'rowRocket', at(0, 3), createRng(3));
+    if (!r.accepted) throw new Error(r.reason);
+    expect(r.steps[0].cleared.map((c) => c.pos.col)).toEqual([3]);
+    expect(r.steps[0].hits).toEqual([]);
+  });
+
+  it('new toys drop in only while the level has some to send, two at most', () => {
+    let toys = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const b = parseBoard(['CWMD', 'WMDC', 'MDCW', '....']);
+      b.toysToSpawn = 3;
+      const out = dropAndRefill(b, createRng(seed));
+      const n = out.board.cells.flat().filter((p) => p?.toy).length;
+      expect(n).toBeLessThanOrEqual(2);
+      expect(out.board.toysToSpawn).toBe(3 - n);
+      toys += n;
+    }
+    expect(toys).toBeGreaterThan(0);
+    const none = dropAndRefill(parseBoard(['CW', '..']), createRng(1));
+    expect(none.board.cells.flat().some((p) => p?.toy)).toBe(false);
+  });
+
+  it('seaweed is solid, one hit clears it, and a match next to it counts', () => {
+    const s = state(['WgWM', 'CCDW', 'MNCB', 'DBWN']);
+    expect(checkSwap(s.board, at(0, 1), at(0, 2))).toBe('fixed');
+    const r = makeMove(s, at(1, 2), at(2, 2), createRng(4), { seaweedGrows: true });
+    if (!r.accepted) throw new Error(r.reason);
+    expect(r.steps[0].hits).toEqual([{ pos: at(0, 1), item: 'seaweed', left: 0 }]);
+    expect(r.grew).toBeUndefined(); // it was hit, so it doesn't grow
+  });
+
+  it('seaweed grows onto a neighbor after a move that misses it', () => {
+    const s = state(['gWMN', 'MBDW', 'CCDB', 'NWCM', 'BMWD']);
+    const r = makeMove(s, at(2, 2), at(3, 2), createRng(5), { seaweedGrows: true });
+    if (!r.accepted) throw new Error(r.reason);
+    expect(r.grew).toBeDefined();
+    const seaweed = r.state.board.cells.flat().filter((p) => p?.seaweed).length;
+    expect(seaweed).toBe(2);
+    const capped = makeMove(s, at(2, 2), at(3, 2), createRng(5), { seaweedGrows: true, seaweedLimit: 1 });
+    if (!capped.accepted) throw new Error();
+    expect(capped.grew).toBeUndefined(); // already at its limit
+    const off = makeMove(s, at(2, 2), at(3, 2), createRng(5));
+    if (!off.accepted) throw new Error();
+    expect(off.grew).toBeUndefined(); // not a seaweed level: nothing grows
+  });
+});

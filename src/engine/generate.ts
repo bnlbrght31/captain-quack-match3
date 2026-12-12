@@ -78,6 +78,10 @@ export interface BoardItems {
   crates?: { pos: Pos; layers: number }[];
   bubbles?: Pos[];
   sand?: Pos[];
+  toys?: Pos[];
+  seaweed?: Pos[];
+  /** Lost toys still to drop in from the top during the level. */
+  toysToSpawn?: number;
 }
 
 /**
@@ -93,6 +97,9 @@ export function createItemBoard(rng: Rng, options: NewBoardOptions, items: Board
       pieceTypes: options.pieceTypes,
     });
     for (const { pos, layers } of items.crates ?? []) template.cells[pos.row][pos.col] = { id: template.nextId++, crate: layers };
+    for (const pos of items.toys ?? []) template.cells[pos.row][pos.col] = { id: template.nextId++, toy: true };
+    for (const pos of items.seaweed ?? []) template.cells[pos.row][pos.col] = { id: template.nextId++, seaweed: true };
+    if (items.toysToSpawn) template.toysToSpawn = items.toysToSpawn;
     if (items.sand?.length) {
       template.sand = template.cells.map((row) => row.map(() => false));
       for (const p of items.sand) template.sand[p.row][p.col] = true;

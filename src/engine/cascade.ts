@@ -85,7 +85,7 @@ export function clearMatches(
       const col = c.pos.col + dc;
       if (r < 0 || r >= next.rows || col < 0 || col >= next.cols || hitCells.has(r * next.cols + col)) continue;
       const p = next.cells[r][col];
-      if (p && (p.crate !== undefined || p.bubble)) {
+      if (p && (p.crate !== undefined || p.bubble || p.seaweed)) {
         hitCells.add(r * next.cols + col);
         hitItem(next, { row: r, col }, hits);
       }
@@ -115,6 +115,17 @@ export function resolveCascades(board: Board, rng: Rng, options: CascadeOptions 
   let points = 0;
 
   for (let step = startStep; ; step++) {
+    // Lost toys that reached the bottom are collected first: their cells refill, then go on.
+    const toys = collectToys(current);
+    if (toys.hits.length > 0) {
+      if (steps.length >= maxSteps) return { board: current, steps, points, hitStepLimit: true };
+      const { board: afterRefill, falls, spawns } = dropAndRefill(toys.board, rng);
+      const toyPoints = toys.hits.length * ENGINE_CONFIG.pointsPerToy;
+      steps.push({ step, multiplier: 1, matches: [], created: [], conversions: [], fires: [], cleared: [], hits: toys.hits, points: toyPoints, falls, spawns, board: afterRefill });
+      points += toyPoints;
+      current = afterRefill;
+      continue;
+    }
     const matches = findMatches(current);
     if (matches.length === 0) return { board: current, steps, points, hitStepLimit: false };
     if (steps.length >= maxSteps) return { board: current, steps, points, hitStepLimit: true };
@@ -168,4 +179,22 @@ export function blastStep(
     spawns,
     board: afterRefill,
   };
+}
+
+/** Lost toys sitting in the bottom open cell of their column: taken off the board (collected). */
+export function collectToys(board: Board): { board: Board; hits: ItemHit[] } {
+  let next: Board | null = null;
+  const hits: ItemHit[] = [];
+  for (let col = 0; col < board.cols; col++) {
+    for (let row = board.rows - 1; row >= 0; row--) {
+      if (!board.playable[row][col]) continue;
+      if (board.cells[row][col]?.toy) {
+        next ??= cloneBoard(board);
+        next.cells[row][col] = null;
+        hits.push({ pos: { row, col }, item: 'toy', left: 0 });
+      }
+      break; // only the bottom open cell counts
+    }
+  }
+  return { board: next ?? board, hits };
 }

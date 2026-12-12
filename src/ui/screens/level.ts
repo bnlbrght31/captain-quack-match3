@@ -5,8 +5,7 @@ import {
   applyLevelMove,
   goalItems,
   goalMet,
-  goalItemsLeft,
-  goalTypesLeft,
+  levelMoveOptions,
   outOfMoves,
   startLevel,
   starsFor,
@@ -81,9 +80,9 @@ function goalPicture(level: LevelDef, run: LevelRun | null): HTMLElement {
         const g = counts?.[i];
         return h(
           'span',
-          { class: 'goal-big-item', 'aria-label': g ? `${g.have} of ${g.need} ${ITEM_NAME[item]}` : `all the ${ITEM_NAME[item]}` },
+          { class: 'goal-big-item', 'aria-label': g ? `${g.have} of ${g.need} ${ITEM_NAME[item]}` : item === 'toy' ? `bring ${level.toys ?? 0} lost toys home` : `all the ${ITEM_NAME[item]}` },
           h('span', { class: 'goal-item-icon big', html: itemSvg(item) }),
-          h('span', { class: 'goal-big-count' }, g ? `${g.have}/${g.need}` : 'all'),
+          h('span', { class: 'goal-big-count' }, g ? `${g.have}/${g.need}` : item === 'toy' ? `×${level.toys ?? 0}` : 'all'),
         );
       }),
     );
@@ -248,7 +247,7 @@ export function levelScreen(app: App, profileId: string, levelId: number): Scree
     onHome: () => void leave(),
     onScore: showScore,
     controller: {
-      moveOptions: () => ({ goalTypes: goalTypesLeft(run), goalItems: goalItemsLeft(run) }),
+      moveOptions: () => levelMoveOptions(run),
       onToolUse: (tool) => {
         const next = spendBooster(app.store.data, profileId, app.deviceId, tool);
         if (!next) return false;
