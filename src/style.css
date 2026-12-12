@@ -904,6 +904,414 @@ body {
   font-weight: 900;
 }
 
+/* ---- crews (grown-ups) ------------------------------------------------------------------ */
+
+.crew-row {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 2px dashed rgba(18, 53, 91, 0.15);
+}
+
+.crew-row h3 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 900;
+}
+
+.family-code.small span {
+  font-size: 18px;
+  padding: 5px 10px;
+}
+
+.crew-members {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.crew-members li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.crew-members li .btn {
+  margin-left: auto;
+}
+
+.btn-small {
+  min-height: 36px;
+  padding: 4px 14px;
+  font-size: 15px;
+}
+
+.kid-picker,
+.size-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.kid-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 84px;
+  padding: 8px 10px;
+  border: 3px solid transparent;
+  border-radius: 18px;
+  background: #eef4f9;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.kid-pick.on {
+  border-color: var(--sun);
+  background: #fff8d6;
+}
+
+/* ---- crew: the Titanic screen ------------------------------------------------------------ */
+
+.crew {
+  gap: 12px;
+}
+
+.crew-title {
+  margin: 0;
+  text-align: center;
+  font-size: 26px;
+  font-weight: 900;
+}
+
+.voyage-wrap {
+  overflow: hidden;
+  border-radius: 24px;
+  border: 3px solid #fff;
+  box-shadow: 0 4px 0 rgba(18, 53, 91, 0.12);
+}
+
+.voyage {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.voyage-ship {
+  animation: ship-bob 3s ease-in-out infinite;
+}
+
+@keyframes ship-bob {
+  50% {
+    transform: translateY(2px) rotate(0.4deg);
+  }
+}
+
+.crew-deck {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.crew-member {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.crew-name {
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.crew-meter {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 4px 0 rgba(18, 53, 91, 0.12);
+}
+
+.crew-wheel {
+  flex: none;
+  width: 76px;
+  height: 76px;
+  transition: transform 1.2s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+.crew-wheel svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.crew-meter-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.crew-count {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 900;
+}
+
+.crew-bar {
+  height: 14px;
+  margin: 6px 0;
+  border-radius: 999px;
+  background: #dbe8f2;
+  overflow: hidden;
+}
+
+.crew-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #4aa8ff, #26b8a9);
+  transition: width 0.8s ease-out;
+}
+
+.crew-days {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  opacity: 0.8;
+}
+
+.crew-empty {
+  text-align: center;
+}
+
+.crew-empty-icon svg {
+  width: 64px;
+  height: 64px;
+}
+
+.crew-loading {
+  text-align: center;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.unread-dot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-left: 8px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #ff5a5a;
+  vertical-align: middle;
+}
+
+/* chat */
+.chat {
+  padding: 14px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 4px 0 rgba(18, 53, 91, 0.12);
+}
+
+.chat h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 900;
+}
+
+.chat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 4px;
+}
+
+.chat-msg {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  max-width: 92%;
+  padding: 6px 12px 6px 6px;
+  border: none;
+  border-radius: 20px;
+  background: #eef4f9;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chat-msg.mine {
+  align-self: flex-end;
+  flex-direction: row-reverse;
+  padding: 6px 6px 6px 12px;
+  background: #fff3b8;
+}
+
+.chat-msg.news {
+  align-self: center;
+  background: #e2f6ef;
+}
+
+.chat-news-icon svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+}
+
+.chat-text {
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.chat-empty {
+  margin: 8px 0;
+  text-align: center;
+  font-weight: 800;
+  opacity: 0.7;
+}
+
+.chat-buttons {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.chat-buttons .btn {
+  flex: 1;
+}
+
+.chat-tray {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 18px;
+  background: #f4f8fb;
+}
+
+.tray-btn {
+  padding: 4px;
+  border: none;
+  border-radius: 14px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.tray-phrase {
+  padding: 10px 14px;
+  border: none;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 2px 0 rgba(18, 53, 91, 0.12);
+}
+
+.sticker {
+  position: relative;
+  display: inline-block;
+  flex: none;
+}
+
+.sticker img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 22%;
+}
+
+.sticker-glyph svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  color: #4a8bc2;
+}
+
+.sticker-fireworks svg {
+  color: #ffb020;
+}
+
+.sticker .tear-drop {
+  top: 58%;
+  width: 7px;
+  height: 10px;
+}
+
+/* the end of a voyage */
+.voyage-end {
+  position: relative;
+  overflow: hidden;
+}
+
+.voyage-fireworks span,
+.voyage-splash span {
+  position: absolute;
+  left: calc(8% + var(--i) * 9%);
+  top: 30%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.voyage-fireworks span {
+  background: hsl(calc(var(--i) * 36), 90%, 60%);
+  animation: firework 1.4s calc(var(--i) * 0.12s) ease-out infinite;
+}
+
+.voyage-splash span {
+  top: auto;
+  bottom: 10%;
+  background: #62b3f5;
+  animation: splash 1.1s calc(var(--i) * 0.08s) ease-out 2;
+  opacity: 0;
+}
+
+@keyframes firework {
+  0% {
+    transform: translateY(40px) scale(0.4);
+    opacity: 0;
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-60px) scale(2.2);
+    opacity: 0;
+  }
+}
+
+@keyframes splash {
+  0% {
+    transform: translateY(0) scale(0.6);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-90px) translateX(calc((var(--i) - 3.5) * 8px)) scale(1);
+    opacity: 0;
+  }
+}
+
 /* ---- profile editor --------------------------------------------------------------------- */
 
 .editor {

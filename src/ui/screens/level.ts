@@ -327,6 +327,10 @@ export function levelScreen(app: App, profileId: string, levelId: number): Scree
       return g.save;
     });
     pendingUnlocks.push(...app.track(profileId, (save) => recordLevelWinStats(save, profileId, stars)));
+    // The crew's weekly goal, and news for the crew chat (first wins only, so replays don't spam it).
+    app.groups.recordWin(profileId);
+    if (stars >= 3 && (old?.stars ?? 0) < 3) app.groups.news(profileId, { kind: 'news', news: 'stars3', n: levelId });
+    else if (rec.firstClear) app.groups.news(profileId, { kind: 'news', news: 'level', n: levelId });
     showWinCard(stars, score, score > oldBest && oldBest > 0, rec.firstClear, earned);
   };
 

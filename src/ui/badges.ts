@@ -26,6 +26,7 @@ export function badge(icon: BadgeIcon, tier: number, size: number): HTMLElement 
       combo: ICONS.bolt,
       cascade: ICONS.cascade,
       waves: ICONS.waves,
+      iceberg: ICONS.iceberg,
     }[icon.glyph];
     inner = h('span', { class: `badge-glyph glyph-${icon.glyph}`, html: glyph });
   }

@@ -6,7 +6,7 @@ import type { Profile } from './save';
 export type BadgeIcon =
   | { piece: PieceType }
   | { booster: BoosterKind }
-  | { glyph: 'flag' | 'star' | 'stars3' | 'combo' | 'cascade' | 'waves' };
+  | { glyph: 'flag' | 'star' | 'stars3' | 'combo' | 'cascade' | 'waves' | 'iceberg' };
 
 export interface AchievementDef {
   id: string;
@@ -102,6 +102,15 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     icon: { glyph: 'waves' },
     thresholds: THRESHOLDS.freePlayHighScore,
     value: (p) => p.freePlayBest,
+  },
+  {
+    id: 'iceberg-dodger',
+    name: 'Iceberg Dodger',
+    counts: 'weeks the crew dodged the iceberg',
+    icon: { glyph: 'iceberg' },
+    thresholds: THRESHOLDS.icebergDodger,
+    // Counted from the weekly crew rewards, which sync without ever counting a week twice.
+    value: (p) => Object.keys(p.boosters.rewards).filter((id) => id.startsWith('group-')).length,
   },
 ];
 

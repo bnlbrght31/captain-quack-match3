@@ -4,8 +4,14 @@
 //   PUT    /v1/family/:code   {base, doc} → 200 {version} | 409 {version, doc} (someone uploaded first)
 //   DELETE /v1/family/:code   → 204 (Stop syncing: deletes the data, other devices stop too)
 //
+//   GET    /v1/group/:code?since=N    → the group: crew, this week's and last week's totals, new chat
+//   PUT    /v1/group/:code            → make it {name, timeZone, perMember, ownerToken}
+//   DELETE /v1/group/:code            → end it {ownerToken}
+//   POST   /v1/group/:code/join | leave | tally | chat   (see group.ts)
+//
 // Deploy: see worker/README.md.
 import { CODE_PATTERN, handleFamily, type Reply, type Storage } from './family';
+import { handleGroup } from './group';
 
 // Just the parts of the Workers runtime used here (no extra type package needed).
 interface DurableObjectState {
@@ -20,11 +26,12 @@ interface DurableObjectNamespace {
 }
 interface Env {
   FAMILY: DurableObjectNamespace;
+  GROUP: DurableObjectNamespace;
 }
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type',
   'Access-Control-Max-Age': '86400',
 };
@@ -35,7 +42,7 @@ function respond(reply: Reply): Response {
 }
 
 async function readBody(request: Request): Promise<unknown> {
-  if (request.method !== 'PUT') return undefined;
+  if (request.method === 'GET') return undefined;
   const text = await request.text();
   if (text.length > 300 * 1024) return null;
   try {
@@ -49,12 +56,13 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     const url = new URL(request.url);
-    const m = /^\/v1\/family\/([^/]+)$/.exec(url.pathname);
-    if (!m) return respond({ status: 404, body: { error: 'no-route' } });
-    const code = decodeURIComponent(m[1]).toLowerCase();
+    const m = /^\/v1\/(family|group)\/([^/]+)(?:\/(join|leave|tally|chat))?$/.exec(url.pathname);
+    if (!m || (m[1] === 'family' && m[3])) return respond({ status: 404, body: { error: 'no-route' } });
+    const code = decodeURIComponent(m[2]).toLowerCase();
     if (!CODE_PATTERN.test(code)) return respond({ status: 400, body: { error: 'bad-code' } });
+    const ns = m[1] === 'family' ? env.FAMILY : env.GROUP;
     // The object's reply already carries the CORS headers (adding them again would send two).
-    return env.FAMILY.get(env.FAMILY.idFromName(code)).fetch(request);
+    return ns.get(ns.idFromName(code)).fetch(request);
   },
 };
 
@@ -65,5 +73,18 @@ export class FamilyObject {
   async fetch(request: Request): Promise<Response> {
     const body = await readBody(request);
     return respond(await handleFamily(this.state.storage, request.method, body, new Date()));
+  }
+}
+
+/** One group's crew, weekly tallies and chat. */
+export class GroupObject {
+  constructor(private state: DurableObjectState) {}
+
+  async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    const action = /\/(join|leave|tally|chat)$/.exec(url.pathname)?.[1] ?? '';
+    const since = Number(url.searchParams.get('since') ?? 0) || 0;
+    const body = await readBody(request);
+    return respond(await handleGroup(this.state.storage, request.method, action, body, new Date(), since));
   }
 }

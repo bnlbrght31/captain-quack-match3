@@ -31,6 +31,11 @@ Safari, so players made while trying the game in Safari won't appear in the inst
   start screen, press and hold). Players, stars, badges, boosters and the top 10 merge between
   them; each device keeps its own free-play board. Needs the small server in `worker/` deployed
   once (see `worker/README.md`).
+- **Crews (the Titanic):** a grown-up makes a crew of up to 12 family players (Grown-ups →
+  Crews). Each week (Monday to Sunday) the crew wins levels together; meeting the goal steers the
+  ship past the iceberg and gives every member 1 of each booster and a step toward the Iceberg
+  Dodger badge. The Crew screen shows the voyage, the crew total (never per kid) and a chat of
+  stickers and ready-made messages only, read aloud when tapped. Uses the same server as sync.
 - **Players, badges and leaderboard:** up to 5 players, ship-rank badges that never run out,
   and a stars leaderboard.
 
@@ -58,6 +63,7 @@ Every push to `main` runs the tests, builds and publishes to GitHub Pages
 | How easy 3 stars are | `SMART_3STAR` and `KID_3STAR_GENTLE` in `tools/calibrate.ts` |
 | Tries before Skip is offered | `SKIP_AFTER_FAILS` in `src/game/save.ts` |
 | Booster rewards and the cap of 9 | `src/game/boosters.ts` |
+| Crew goal sizes, crew size, chat stickers and messages | `worker/src/group.ts`, `worker/src/chat-catalog.ts` (redeploy the worker) |
 | Tile colors | `src/ui/assets.ts` (`TILE_TINT`) |
 
 The calibration report from the last `npm run levels` is in `tools/calibration-report.md`.

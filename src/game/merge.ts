@@ -55,6 +55,13 @@ function mergeLevel(a: LevelProgress, b: LevelProgress): LevelProgress {
   return out;
 }
 
+/** The newer crew choice (joining or leaving); ties: a fixed order. */
+function newerGroup(a: Profile['group'], b: Profile['group']): Profile['group'] {
+  if (!a || !b) return a ?? b;
+  if (a.at !== b.at) return a.at > b.at ? a : b;
+  return a.code >= b.code ? a : b;
+}
+
 /** Which copy's name and buddy to keep: the newer edit (ties: a fixed order, so both devices agree). */
 function newerIdentity(a: Profile, b: Profile): Profile {
   if (a.editedAt !== b.editedAt) return a.editedAt > b.editedAt ? a : b;
@@ -85,6 +92,7 @@ export function mergeProfile(id: string, a: Profile, b: Profile, local: Profile 
     tallies,
     stats: totalStats(tallies),
     boosters: mergeSupply(a.boosters, b.boosters),
+    group: newerGroup(a.group, b.group),
   };
 }
 

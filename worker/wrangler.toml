@@ -7,7 +7,15 @@ compatibility_date = "2026-11-01"
 name = "FAMILY"
 class_name = "FamilyObject"
 
+[[durable_objects.bindings]]
+name = "GROUP"
+class_name = "GroupObject"
+
 # The free plan only allows SQLite-backed Durable Objects, declared here.
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["FamilyObject"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["GroupObject"]

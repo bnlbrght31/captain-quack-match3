@@ -89,6 +89,13 @@ export function grownupsScreen(app: App): Screen {
   let joining = false;
   let busy = false;
   let message = '';
+  // Crews
+  let crewMode: 'none' | 'new' | 'join' = 'none';
+  let crewKids = new Set<string>();
+  let crewSize = 10;
+  let crewName = '';
+  let crewCode = '';
+  let crewMessage = '';
 
   const render = () => {
     const code = sync.code;
@@ -150,6 +157,8 @@ export function grownupsScreen(app: App): Screen {
     if (message) card.append(h('p', { class: 'form-error', 'aria-live': 'polite' }, message));
     parts.push(card);
 
+    parts.push(crewsCard());
+
     // ---- the same kid on two devices ----
     const notSame = readNotSame();
     const pairs = likelySameKids(app.store.data).filter(([a, b]) => !notSame.has(pairKey(a, b)));
@@ -200,6 +209,187 @@ export function grownupsScreen(app: App): Screen {
     body.replaceChildren(...parts.filter((p): p is HTMLElement => p !== null));
   };
 
+  // ---- crews: groups with a weekly Titanic goal ----
+  const groups = app.groups;
+  const kidPicker = () =>
+    h(
+      'div',
+      { class: 'kid-picker', role: 'group', 'aria-label': 'Which kids?' },
+      ...app.store.data.profiles.map((p) => {
+        const on = crewKids.has(p.id);
+        return h(
+          'button',
+          {
+            class: `kid-pick ${on ? 'on' : ''}`,
+            type: 'button',
+            'aria-pressed': String(on),
+            onclick: () => {
+              if (on) crewKids.delete(p.id);
+              else crewKids.add(p.id);
+              render();
+            },
+          },
+          avatar(p.avatar, 48, false),
+          h('span', {}, p.name),
+        );
+      }),
+    );
+
+  const crewsCard = (): HTMLElement => {
+    const card = h('section', { class: 'grown-card' }, h('h2', {}, 'Crews'));
+    if (!groups.available) {
+      card.append(h('p', {}, 'Crews need the sync server, which this version of the game doesn’t have yet.'));
+      return card;
+    }
+    card.append(h('p', {}, 'A crew sails the Titanic together: win enough levels as a family each week to steer past the iceberg. Up to 12 players.'));
+    for (const [code, kids] of groups.crews()) {
+      const v = groups.view(code);
+      const owner = groups.isOwner(code);
+      const here = new Set(kids.map((k) => k.id));
+      const members = v?.members ?? kids.map((k) => ({ id: k.id, name: k.name, avatar: k.avatar }));
+      card.append(
+        h(
+          'div',
+          { class: 'crew-row' },
+          h('h3', {}, v?.name ?? 'Your crew'),
+          h('p', {}, 'Crew code for other devices:'),
+          h('p', { class: 'family-code small' }, ...showCode(code).split(' ').map((w) => h('span', {}, w))),
+          v ? h('p', { class: 'grown-note' }, `This week: ${v.thisWeek.total} of ${v.thisWeek.goal} levels (${v.perMember} per player)`) : null,
+          h(
+            'ul',
+            { class: 'crew-members' },
+            ...members.map((m) =>
+              h(
+                'li',
+                {},
+                avatar(m.avatar as never, 32, false),
+                h('span', {}, m.name),
+                here.has(m.id) || owner
+                  ? h(
+                      'button',
+                      {
+                        class: 'btn btn-secondary btn-small',
+                        type: 'button',
+                        onclick: async () => {
+                          const ok = await groups.remove(code, m.id);
+                          crewMessage = ok ? '' : "Couldn't reach the server. Try again with the internet on.";
+                          render();
+                        },
+                      },
+                      here.has(m.id) ? 'Leave' : 'Remove',
+                    )
+                  : null,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    if (crewMode === 'none') {
+      card.append(
+        h(
+          'div',
+          { class: 'grown-buttons' },
+          h('button', { class: 'btn btn-primary', type: 'button', onclick: () => ((crewMode = 'new'), (crewKids = new Set()), (crewMessage = ''), render()) }, 'New crew'),
+          h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => ((crewMode = 'join'), (crewKids = new Set()), (crewMessage = ''), render()) }, 'Join a crew'),
+        ),
+      );
+    } else if (crewMode === 'new') {
+      const name = h('input', { class: 'name-input', type: 'text', maxlength: '24', placeholder: 'Crew name', 'aria-label': 'Crew name' }) as HTMLInputElement;
+      name.value = crewName;
+      name.addEventListener('input', () => (crewName = name.value));
+      card.append(
+        h('p', { class: 'field-label' }, 'Name'),
+        name,
+        h('p', { class: 'field-label' }, 'Weekly goal'),
+        h(
+          'div',
+          { class: 'size-picker', role: 'radiogroup' },
+          ...([
+            [5, 'Easy'],
+            [10, 'Normal'],
+            [15, 'Big'],
+          ] as const).map(([n, label]) =>
+            h(
+              'button',
+              { class: `kid-pick ${crewSize === n ? 'on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(crewSize === n), onclick: () => ((crewSize = n), render()) },
+              h('strong', {}, label),
+              h('span', {}, `${n} levels each`),
+            ),
+          ),
+        ),
+        h('p', { class: 'field-label' }, 'Who’s sailing from this device?'),
+        kidPicker(),
+        h(
+          'div',
+          { class: 'grown-buttons' },
+          h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => ((crewMode = 'none'), render()) }, 'Cancel'),
+          h(
+            'button',
+            {
+              class: 'btn btn-primary',
+              type: 'button',
+              disabled: busy,
+              onclick: async () => {
+                const kids = app.store.data.profiles.filter((p) => crewKids.has(p.id));
+                if (!crewName.trim()) return ((crewMessage = 'Give the crew a name first.'), render());
+                if (!kids.length) return ((crewMessage = 'Pick at least one kid.'), render());
+                busy = true;
+                render();
+                const code = await groups.create(crewName.trim(), crewSize, kids);
+                busy = false;
+                crewMessage = code ? '' : "Couldn't reach the server. Try again with the internet on.";
+                if (code) crewMode = 'none';
+                render();
+              },
+            },
+            'Make the crew',
+          ),
+        ),
+      );
+    } else {
+      const input = h('input', { class: 'name-input code-input', type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', placeholder: 'anchor mango puffin 27', 'aria-label': 'Crew code' }) as HTMLInputElement;
+      input.value = crewCode;
+      input.addEventListener('input', () => (crewCode = input.value));
+      card.append(
+        h('p', {}, 'Type the crew code shown on the device that made the crew.'),
+        input,
+        h('p', { class: 'field-label' }, 'Who’s joining from this device?'),
+        kidPicker(),
+        h(
+          'div',
+          { class: 'grown-buttons' },
+          h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => ((crewMode = 'none'), render()) }, 'Cancel'),
+          h(
+            'button',
+            {
+              class: 'btn btn-primary',
+              type: 'button',
+              disabled: busy,
+              onclick: async () => {
+                const code = parseCode(crewCode);
+                const kids = app.store.data.profiles.filter((p) => crewKids.has(p.id));
+                if (!code) return ((crewMessage = 'That should be three words and a number.'), render());
+                if (!kids.length) return ((crewMessage = 'Pick at least one kid.'), render());
+                busy = true;
+                render();
+                const r = await groups.join(code, kids);
+                busy = false;
+                crewMessage =
+                  r === 'ok' ? '' : r === 'not-found' ? 'No crew has that code.' : r === 'full' ? 'That crew is full (12 players).' : "Couldn't reach the server. Try again with the internet on.";
+                if (r === 'ok') crewMode = 'none';
+                render();
+              },
+            },
+            'Join',
+          ),
+        ),
+      );
+    }
+    if (crewMessage) card.append(h('p', { class: 'form-error', 'aria-live': 'polite' }, crewMessage));
+    return card;
+  };
+
   const startSyncing = async () => {
     busy = true;
     render();
@@ -240,7 +430,10 @@ export function grownupsScreen(app: App): Screen {
     render();
   };
 
-  const unsubscribe = sync.subscribe(() => render());
+  // Background updates re-draw the screen, but never while someone is typing in it.
+  const typing = () => document.activeElement instanceof HTMLInputElement && body.contains(document.activeElement);
+  const unsubscribe = sync.subscribe(() => !typing() && render());
+  const unsubscribeGroups = groups.subscribe(() => !typing() && render());
   render();
 
   const el = h(
@@ -249,5 +442,11 @@ export function grownupsScreen(app: App): Screen {
     h('header', { class: 'topbar' }, iconButton(ICONS.back, 'Back', () => app.showProfiles()), h('h1', { class: 'topbar-title' }, 'Grown-ups')),
     body,
   );
-  return { el, destroy: unsubscribe };
+  return {
+    el,
+    destroy() {
+      unsubscribe();
+      unsubscribeGroups();
+    },
+  };
 }

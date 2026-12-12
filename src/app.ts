@@ -5,11 +5,13 @@ import { getProfile, grantRewards, type SaveData } from './game/save';
 import { requestPersistentStorage, SaveStore } from './game/store';
 import { SYNC_URL } from './sync/config';
 import { FamilySync, httpApi } from './sync/family-sync';
+import { Groups, httpGroupApi } from './sync/groups';
 import { preloadPieces } from './ui/assets';
 import { Sfx } from './ui/audio';
 import { Toaster } from './ui/badges';
 import { h, type Screen } from './ui/dom';
 import { badgesScreen } from './ui/screens/badges';
+import { crewScreen } from './ui/screens/crew';
 import { grownupsScreen } from './ui/screens/grownups';
 import { homeScreen } from './ui/screens/home';
 import { leaderboardScreen, type LeaderboardTab } from './ui/screens/leaderboard';
@@ -39,6 +41,8 @@ export class App {
     if (changed && this.screenName === 'profiles') this.show(profilesScreen(this), 'profiles');
   });
   private screenName = '';
+  /** Titanic crews: the weekly goal and the sticker chat. */
+  readonly groups = new Groups(this.store, SYNC_URL ? httpGroupApi(SYNC_URL) : null);
 
   constructor(root: HTMLElement) {
     root.replaceChildren(
@@ -52,12 +56,16 @@ export class App {
     await preloadPieces(PIECE_TYPES);
     this.showProfiles();
     // Sync when the app opens, whenever it comes back to the front, and every minute while open.
-    void this.sync.syncNow();
+    const refresh = () => {
+      void this.sync.syncNow();
+      void this.groups.refreshAll();
+    };
+    refresh();
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') void this.sync.syncNow();
+      if (document.visibilityState === 'visible') refresh();
     });
     window.setInterval(() => {
-      if (document.visibilityState === 'visible') void this.sync.syncNow();
+      if (document.visibilityState === 'visible') refresh();
     }, 60_000);
   }
 
@@ -96,6 +104,10 @@ export class App {
       return;
     }
     this.show(profilesScreen(this), 'profiles');
+  }
+
+  showCrew(profileId: string): void {
+    this.show(crewScreen(this, profileId));
   }
 
   showGrownups(): void {

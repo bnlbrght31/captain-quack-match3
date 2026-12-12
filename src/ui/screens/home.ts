@@ -1,6 +1,6 @@
 import type { App } from '../../app';
 import { totalRanks } from '../../game/achievements';
-import { getProfile, nextLevel, saveFreePlay, totalStars } from '../../game/save';
+import { getProfile, groupOf, nextLevel, saveFreePlay, totalStars } from '../../game/save';
 import { LEVELS } from '../../levels';
 import { h, type Screen } from '../dom';
 import { ICONS } from '../icons';
@@ -43,6 +43,21 @@ export function homeScreen(app: App, profileId: string): Screen {
     const done = Object.values(profile.levels).filter((l) => l.stars > 0).length;
     if (done >= LEVELS.length) return 'You finished every level! Go back for more stars.';
     return `Up next: level ${nextLevel(profile, LEVELS.length)}`;
+  };
+
+  const crewCard = () => {
+    const code = groupOf(profile);
+    const v = code ? app.groups.view(code) : null;
+    const unread = !!code && app.groups.hasUnread(code, profileId);
+    const btn = play(code ? 'All aboard!' : 'Find out more', () => app.showCrew(profileId), !!code);
+    if (unread) btn.append(h('span', { class: 'unread-dot', 'aria-label': 'new messages' }));
+    return card(
+      ICONS.ship,
+      'Crew',
+      code ? `Sail the Titanic with ${v?.name ?? 'your crew'}` : 'Sail the Titanic with your family',
+      v ? `${v.thisWeek.total} of ${v.thisWeek.goal} levels this week` : null,
+      btn,
+    );
   };
 
   const saved = profile.freePlay;
@@ -90,6 +105,7 @@ export function homeScreen(app: App, profileId: string): Screen {
         profile.minuteBest ? `Best: ${formatScore(profile.minuteBest)}` : null,
         play('Play', () => app.showPlay(profileId, 'minute')),
       ),
+      crewCard(),
       card(
         ICONS.medal,
         'Badges',

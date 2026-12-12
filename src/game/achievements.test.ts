@@ -52,11 +52,12 @@ describe('ranks', () => {
 });
 
 describe('the achievement list', () => {
-  it('has every achievement in the spec (6 collectors, 4 makers, 6 others)', () => {
-    expect(ACHIEVEMENTS).toHaveLength(16);
+  it('has every achievement (6 collectors, 4 makers, 7 others incl. Iceberg Dodger)', () => {
+    expect(ACHIEVEMENTS).toHaveLength(17);
     expect(ACHIEVEMENTS.filter((a) => a.id.startsWith('collect-'))).toHaveLength(6);
     expect(ACHIEVEMENTS.filter((a) => a.id.startsWith('make-'))).toHaveLength(4);
-    expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(16);
+    expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(17);
+    expect(ACHIEVEMENTS.some((a) => a.id === 'iceberg-dodger')).toBe(true);
   });
 
   it('reads thresholds from the config', () => {

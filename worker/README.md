@@ -39,6 +39,14 @@ npm run dev
 | `GET /v1/family/:code` | 200 `{version, doc}`, 404 (no such family), 410 (syncing was stopped) |
 | `PUT /v1/family/:code` with `{base, doc}` | 200 `{version}`, or 409 `{version, doc}` if another device uploaded first |
 | `DELETE /v1/family/:code` | 204: the data is deleted and every device stops syncing |
+| `GET /v1/group/:code?since=N` | the crew, this week's and last week's totals, chat after id N |
+| `PUT /v1/group/:code` with `{name, timeZone, perMember, ownerToken}` | makes a crew (409 if the code is taken) |
+| `POST /v1/group/:code/join` `{device, members}` | adds kids (422 when it would pass 12) |
+| `POST /v1/group/:code/leave` `{device, id, ownerToken?}` | a device takes out its own kid; the maker can take out anyone |
+| `POST /v1/group/:code/tally` `{device, week, counts}` | this device's level wins per kid this week (or last week, late) |
+| `POST /v1/group/:code/chat` `{from, body}` | a sticker, ready-made message or game news (nothing else is accepted) |
+| `DELETE /v1/group/:code` `{ownerToken}` | ends the crew |
 
-Codes look like `anchor-mango-puffin-27`. Anyone with the code can read and change that family's
+A crew's chat clears when a new week starts, and the server keeps only this week's and last week's
+tallies. Codes look like `anchor-mango-puffin-27`. Anyone with the code can read and change that family's
 document (first names, buddy choices and scores), like a shared door code.

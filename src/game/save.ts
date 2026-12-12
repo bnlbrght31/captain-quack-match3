@@ -57,6 +57,13 @@ export interface Profile {
   tallies: Record<string, Stats>;
   /** Panel boosters: rewards given and boosters used (see boosters.ts). */
   boosters: BoosterSupply;
+  /** The Titanic crew the kid sails with (code '' = left one), and when that last changed. */
+  group: GroupMembership | null;
+}
+
+export interface GroupMembership {
+  code: string;
+  at: string;
 }
 
 export interface MinuteScore {
@@ -130,6 +137,7 @@ export function addProfile(
     stats: emptyStats(),
     tallies: {},
     boosters: newSupply(),
+    group: null,
   };
   return { save: { ...save, profiles: [...save.profiles, profile] }, profile };
 }
@@ -278,6 +286,18 @@ export function spendBooster(save: SaveData, id: string, device: string, tool: k
   return supply ? patchProfile(save, id, (p) => ({ ...p, boosters: supply })) : null;
 }
 
+// ---- groups ----------------------------------------------------------------------------------
+
+/** Put a kid in a crew (or with '' take them out). One crew at a time. */
+export function setGroup(save: SaveData, id: string, code: string, now: Date = new Date()): SaveData {
+  return patchProfile(save, id, (p) => ({ ...p, group: { code, at: now.toISOString() } }));
+}
+
+/** The crew code a kid sails with, or null. */
+export function groupOf(profile: Profile): string | null {
+  return profile.group?.code || null;
+}
+
 // ---- lifetime stats (achievements) --------------------------------------------------------
 
 /** Count a played move toward a kid's achievements (any mode). */
@@ -423,6 +443,10 @@ function validProfile(x: unknown): Profile | null {
     stats: totalStats(tallies),
     tallies,
     boosters: parseSupply(x.boosters),
+    group:
+      isObj(x.group) && typeof x.group.code === 'string' && typeof x.group.at === 'string'
+        ? { code: x.group.code, at: x.group.at }
+        : null,
   };
 }
 

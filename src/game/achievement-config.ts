@@ -18,6 +18,8 @@ export const THRESHOLDS = {
   comboMaster: [5, 25, 100, 500, 2_000],
   /** Longest cascade in one move, best ever. */
   cascadeChamp: [3, 5, 7, 10, 15],
+  /** Weeks the kid's crew steered the Titanic past the iceberg. */
+  icebergDodger: [1, 3, 6, 10, 20],
   /** Best free-play score. */
   freePlayHighScore: [5_000, 20_000, 50_000, 100_000, 250_000],
 } as const;
