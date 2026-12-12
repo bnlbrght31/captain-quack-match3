@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { captainsBonus, captainsBonusRounds, createRng, ENGINE_CONFIG, findMatches, isFairBoard, isFull, makeMove, parseBoard, tapBooster, type MoveResult } from '../engine';
+import { captainsBonus, captainsBonusRounds, createRng, ENGINE_CONFIG, findMatches, isFairBoard, isFull, makeMove, parseBoard, tapBooster, useTool, type MoveResult } from '../engine';
 import {
   applyLevelMove,
   clearedByType,
@@ -65,6 +65,16 @@ describe('playing a level', () => {
     expect(next.movesLeft).toBe(9);
     expect(next.collected.captain).toBeGreaterThanOrEqual(3);
     expect(goalItems(next)[0].have).toBe(Math.min(next.collected.captain!, 6));
+  });
+
+  it('counts what a panel booster clears without using a move', () => {
+    const run = startLevel(collect, createRng(3));
+    const r = useTool(run.state, 'rowRocket', { row: 2, col: 0 }, createRng(4));
+    if (!r.accepted) throw new Error('rejected');
+    const after = applyLevelMove(run, r);
+    expect(after.movesLeft).toBe(run.movesLeft);
+    const cleared = Object.values(after.collected).reduce((a, b) => a + (b ?? 0), 0);
+    expect(cleared).toBeGreaterThanOrEqual(6);
   });
 
   it('counts pieces a rainbow combo turned into boosters', () => {

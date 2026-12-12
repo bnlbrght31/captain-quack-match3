@@ -2,11 +2,13 @@ import {
   findHint,
   makeMove,
   tapBooster,
+  useTool,
   type CascadeStep,
   type FireEvent,
   type GameState,
   type MoveOptions,
   type MoveResult,
+  type PanelTool,
   type Pos,
   type Rng,
 } from '../engine';
@@ -27,6 +29,11 @@ export interface ControllerOptions {
   onSettled?: (state: GameState, result: PlayedMove) => void;
   /** Per-move engine settings, e.g. which pieces helicopters should fly to. */
   moveOptions?: () => MoveOptions;
+  /**
+   * A panel booster is about to go off (the engine accepted it). Return false to stop it
+   * (e.g. the kid has none left). Called before anything animates.
+   */
+  onToolUse?: (tool: PanelTool) => boolean;
 }
 
 interface Drag {
@@ -47,6 +54,10 @@ export class GameController {
   private current: Promise<void> = Promise.resolve();
   /** While locked (countdown, time up, leaving) taps and swipes do nothing. */
   locked = false;
+  /** A picked panel booster: the next tap on the board uses it instead of selecting or swapping. */
+  private tool: PanelTool | null = null;
+  /** Called when tool mode ends (used, or cancelled). */
+  onToolEnd: (() => void) | null = null;
 
   constructor(
     private state: GameState,
@@ -116,12 +127,22 @@ export class GameController {
     if (!pos) return;
     this.drag = { pointerId: e.pointerId, start: pos, x, y, swiped: false };
     this.view.el.setPointerCapture(e.pointerId);
+    if (this.tool) this.view.toolPreview(this.tool, pos);
   };
 
   private onMove = (e: PointerEvent): void => {
     const drag = this.drag;
     if (!drag || drag.swiped || e.pointerId !== drag.pointerId || this.locked) return;
     const { x, y } = this.view.localPoint(e.clientX, e.clientY);
+    if (this.tool) {
+      // Tool mode: the highlight follows the finger; lifting it uses the booster there.
+      const pos = cellAt(x, y, this.view.cell, this.view.rows, this.view.cols);
+      if (pos) {
+        drag.start = pos;
+        this.view.toolPreview(this.tool, pos);
+      }
+      return;
+    }
     const dir = swipeDirection(x - drag.x, y - drag.y, this.view.cell * SWIPE_THRESHOLD);
     if (!dir) return;
     drag.swiped = true;
@@ -135,12 +156,33 @@ export class GameController {
     this.drag = null;
     if (!drag || drag.swiped || e.pointerId !== drag.pointerId || this.busy || this.locked) return;
     const pos = drag.start;
+    if (this.tool) {
+      this.view.toolPreview(null, null);
+      void this.tryTool(this.tool, pos);
+      return;
+    }
     const result = tapCell(this.selected, pos, this.view.hasPiece(pos), this.view.isBooster(pos));
     this.setSelected(result.selected);
     if (result.swap) void this.trySwap(result.swap.a, result.swap.b);
     else if (result.fire) void this.tryFire(result.fire);
     else if (result.selected) this.sfx.select();
   };
+
+  /** Pick a panel booster that needs a cell (or null to cancel). */
+  setTool(tool: PanelTool | null): void {
+    const had = this.tool;
+    this.tool = tool;
+    this.view.toolPreview(null, null);
+    if (tool) {
+      this.setSelected(null);
+      this.view.showHint(null);
+    }
+    if (had && !tool) this.onToolEnd?.();
+  }
+
+  get pickedTool(): PanelTool | null {
+    return this.tool;
+  }
 
   private setSelected(pos: Pos | null): void {
     this.selected = pos;
@@ -190,6 +232,26 @@ export class GameController {
       this.sfx.swap();
       await this.view.swap(a, b);
       this.view.sync(result.swapped);
+      await this.play(result);
+    });
+  }
+
+  /** Use a panel booster (the fan needs no cell). No move is used. */
+  tryTool(tool: PanelTool, pos: Pos | null): Promise<void> {
+    return this.run(async () => {
+      const result = useTool(this.state, tool, pos, this.rng, this.options.moveOptions?.());
+      if (!result.accepted) {
+        this.sfx.invalid();
+        return;
+      }
+      if (this.options.onToolUse && !this.options.onToolUse(tool)) return;
+      this.setTool(null);
+      if (tool === 'pickaxe') this.sfx.pickaxe();
+      else if (tool === 'anchor') this.sfx.anchor();
+      if (result.fanned) {
+        this.sfx.fan();
+        await this.view.shuffle({ board: result.fanned, method: 'rearranged' });
+      }
       await this.play(result);
     });
   }

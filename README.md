@@ -19,6 +19,10 @@ Safari, so players made while trying the game in Safari won't appear in the inst
 - **Levels:** 30 levels across three seas, with 1–3 stars, the Captain's bonus, and a crying
   cow when you run out of moves. Levels 1–10 are gentle enough for a 5-year-old. After five
   failed tries on a level, the kid can skip it and come back for stars later.
+- **Booster panel (levels only):** pick axe (one cell), rocket (a row), anchor (a column) and
+  fan (rearranges the board). Using one costs no move. Kids earn them: 2 of each to start,
+  a pick axe for a level's first 3 stars, a rocket and anchor for finishing a sea, and a fan for
+  every new badge rank (at most 9 of each).
 - **Free play:** an endless board with no way to lose; it's saved after every move.
 - **Minute Rush:** as many points as you can in 60 seconds, with a top 10 for the device.
 - **Boosters:** rocket (4 in a line), helicopter (2×2 square), bomb (T or L) and rainbow
@@ -49,6 +53,7 @@ Every push to `main` runs the tests, builds and publishes to GitHub Pages
 | Points per piece, cascade limits, Captain's bonus per move left | `src/engine/config.ts` (then `npm run levels`) |
 | How easy 3 stars are | `SMART_3STAR` and `KID_3STAR_GENTLE` in `tools/calibrate.ts` |
 | Tries before Skip is offered | `SKIP_AFTER_FAILS` in `src/game/save.ts` |
+| Booster rewards and the cap of 9 | `src/game/boosters.ts` |
 | Tile colors | `src/ui/assets.ts` (`TILE_TINT`) |
 
 The calibration report from the last `npm run levels` is in `tools/calibration-report.md`.

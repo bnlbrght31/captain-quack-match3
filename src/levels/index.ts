@@ -15,3 +15,8 @@ export const LEVEL_SECTIONS = [
 export function getLevel(id: number): LevelDef | undefined {
   return LEVELS[id - 1];
 }
+
+/** The last level of each sea (finishing one earns a reward). */
+export function seaEnds(): number[] {
+  return LEVEL_SECTIONS.map((_, i) => (LEVEL_SECTIONS[i + 1]?.from ?? LEVELS.length + 1) - 1).filter((id) => id <= LEVELS.length);
+}

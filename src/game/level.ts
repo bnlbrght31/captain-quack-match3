@@ -74,13 +74,17 @@ export function clearedByType(result: Extract<MoveResult, { accepted: true }>): 
   return counts;
 }
 
-/** Apply a played move: one fewer move left, pieces counted toward the goal. */
+/**
+ * Apply a played move: pieces count toward the goal, and one fewer move is left (unless it
+ * didn't count as a move, like a panel booster).
+ */
 export function applyLevelMove(run: LevelRun, result: Extract<MoveResult, { accepted: true }>): LevelRun {
   const collected = { ...run.collected };
   for (const [t, n] of Object.entries(clearedByType(result)) as [PieceType, number][]) {
     collected[t] = (collected[t] ?? 0) + n;
   }
-  return { ...run, state: result.state, movesLeft: Math.max(0, run.movesLeft - 1), collected };
+  const usedMove = result.state.movesMade > run.state.movesMade;
+  return { ...run, state: result.state, movesLeft: Math.max(0, run.movesLeft - (usedMove ? 1 : 0)), collected };
 }
 
 export function goalItems(run: LevelRun): GoalItem[] {

@@ -28,6 +28,8 @@ export interface ShellOptions {
   pills: HTMLElement[];
   /** Optional strip under the top bar (the level goal). */
   strip?: HTMLElement;
+  /** Optional panel beside the board (below it on a phone held upright): the level's boosters. */
+  side?: HTMLElement;
   onHome: () => void;
   /** Called whenever the shown score changes (levels fill their star bar from it). */
   onScore?: (score: number) => void;
@@ -47,7 +49,8 @@ export function gameShell(o: ShellOptions): Shell {
   const scoreEl = h('span', { class: 'score-value' }, '0');
   const bannerEl = h('div', { class: 'banner', 'aria-live': 'assertive' });
   const frame = h('div', { class: 'board-frame' });
-  const stage = h('main', { class: 'stage' }, frame, bannerEl);
+  const area = h('div', { class: 'board-area' }, frame);
+  const stage = h('main', { class: `stage ${o.side ? 'with-side' : ''}` }, area, o.side ?? null, bannerEl);
   const el = h(
     'div',
     { class: 'screen play' },
@@ -90,12 +93,13 @@ export function gameShell(o: ShellOptions): Shell {
   controller.start();
 
   const fit = () => {
-    const width = stage.clientWidth - 32 - 20;
-    const height = stage.clientHeight - 24 - 20;
+    // The frame's padding and border take 20px.
+    const width = area.clientWidth - 20;
+    const height = area.clientHeight - 20;
     if (width > 0 && height > 0) view.setCellSize(fitCellSize(width, height, o.state.board.rows, o.state.board.cols, MAX_CELL));
   };
   const observer = new ResizeObserver(fit);
-  observer.observe(stage);
+  observer.observe(area);
 
   if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__cq = { controller, view, app: o.app };
 

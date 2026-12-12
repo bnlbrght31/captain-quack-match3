@@ -334,6 +334,29 @@ export class Sfx {
     window.setTimeout(() => this.quack(600, 500, 0.24), 300);
   }
 
+  /** Pick axe: a bright clink on stone. */
+  pickaxe(): void {
+    const a = this.ready();
+    if (!a) return;
+    const t = a.ctx.currentTime + 0.3; // lands at the end of the swing
+    this.tone('square', 2200, 1800, t, 0.06, 0.12);
+    this.tone('sine', 3300, 3000, t, 0.12, 0.1);
+    window.setTimeout(() => this.sweep(3000, 900, 0.12, 0.16, 2), 300);
+  }
+
+  /** Anchor: a whoosh down and a deep thunk. */
+  anchor(): void {
+    this.sweep(2400, 300, 0.36, 0.22, 3);
+    const a = this.ready();
+    if (a) this.tone('sine', 140, 45, a.ctx.currentTime + 0.34, 0.35, 0.5);
+  }
+
+  /** Fan: a long airy whoosh. */
+  fan(): void {
+    this.sweep(300, 1600, 0.5, 0.22, 1);
+    window.setTimeout(() => this.sweep(1600, 600, 0.4, 0.16, 1), 380);
+  }
+
   /** Swish up and down while the board shuffles. */
   shuffle(): void {
     this.sweep(400, 3000, 0.25, 0.2, 3);

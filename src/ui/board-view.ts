@@ -6,6 +6,7 @@ import type {
   Fall,
   FireEvent,
   Orientation,
+  PanelTool,
   Piece,
   Pos,
   ShuffleResult,
@@ -15,6 +16,7 @@ import type {
 import { PIECE_NAME, POP_COLOR, TILE_TINT, pieceUrl, type Frame } from './assets';
 import { BOOSTER_NAME, boosterSvg } from './booster-art';
 import { Particles } from './particles';
+import { toolSvg } from './tool-art';
 import { TIMING } from './timing';
 
 interface PieceEl {
@@ -38,6 +40,7 @@ export class BoardView {
   private cellsLayer: HTMLDivElement;
   private layer: HTMLDivElement;
   private fxLayer: HTMLDivElement;
+  private previewEl: HTMLDivElement | null = null;
   private particles: Particles;
   private pieces = new Map<number, PieceEl>();
   private board: Board | null = null;
@@ -389,6 +392,16 @@ export class BoardView {
         this.shake(10);
         await this.popCleared(e.cleared, e.origin, 28);
         return;
+      case 'pickaxe':
+        await this.swingPickaxe(e.origin);
+        this.ring(e.origin, 0.9);
+        await this.popCleared(e.cleared, e.origin, 30);
+        return;
+      case 'anchor':
+        await this.dropAnchor(e.origin);
+        this.shake(4);
+        await this.popCleared(e.cleared, { row: this.rows - 1, col: e.origin.col }, 30);
+        return;
       case 'helicopter': {
         // Takeoff: the helicopter and the + of cells around it pop together, then it flies.
         const at = (p: Pos) => (c: ClearedPiece) => c.pos.row === p.row && c.pos.col === p.col;
@@ -449,6 +462,66 @@ export class BoardView {
         .animate([{ transform: `translate(0, 0) ${flip}` }, { transform: `${to} ${flip}` }], { duration: 380, easing: 'ease-in' })
         .finished.finally(() => sprite.remove());
     }
+  }
+
+  /** The panel pick axe swings down onto a cell. */
+  private async swingPickaxe(at: Pos): Promise<void> {
+    const { x, y } = this.center(at);
+    const size = this.cell * 1.3;
+    const sprite = this.fx('fx-sprite fx-tool', { width: `${size}px`, height: `${size}px`, left: `${x - size * 0.2}px`, top: `${y - size * 0.95}px` });
+    sprite.innerHTML = toolSvg('pickaxe');
+    sprite.style.transformOrigin = '75% 85%';
+    await done(
+      sprite.animate(
+        [
+          { transform: 'rotate(50deg)', opacity: 0 },
+          { transform: 'rotate(60deg)', opacity: 1, offset: 0.3 },
+          { transform: 'rotate(-25deg)', opacity: 1, offset: 0.85 },
+          { transform: 'rotate(-20deg)', opacity: 1 },
+        ],
+        { duration: 340, easing: 'ease-in' },
+      ),
+    );
+    sprite.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200 }).finished.finally(() => sprite.remove());
+  }
+
+  /** The panel anchor drops down a column, leaving a trail of bubbles. */
+  private async dropAnchor(through: Pos): Promise<void> {
+    const { x } = this.center(through);
+    const size = this.cell * 1.1;
+    const height = this.rows * this.cell;
+    const thick = this.cell * 0.5;
+    const trail = this.fx('fx-anchor-trail', { left: `${x - thick / 2}px`, top: '0px', width: `${thick}px`, height: `${height}px`, transformOrigin: '50% 0' });
+    trail
+      .animate([{ transform: 'scaleY(0)', opacity: 1 }, { transform: 'scaleY(1)', opacity: 1, offset: 0.6 }, { transform: 'scaleY(1)', opacity: 0 }], { duration: 520, easing: 'ease-in' })
+      .finished.finally(() => trail.remove());
+    const sprite = this.fx('fx-sprite fx-tool', { width: `${size}px`, height: `${size}px`, left: `${x - size / 2}px`, top: `${-size}px` });
+    sprite.innerHTML = toolSvg('anchor');
+    await done(sprite.animate([{ transform: 'translateY(0)' }, { transform: `translateY(${height + size * 0.2}px)` }], { duration: 360, easing: 'ease-in' }));
+    sprite.remove();
+  }
+
+  /**
+   * While a panel booster is picked: light up what it would hit under the finger (one cell,
+   * a row or a column). Null clears it.
+   */
+  toolPreview(tool: PanelTool | null, at: Pos | null): void {
+    this.previewEl?.remove();
+    this.previewEl = null;
+    if (!tool || !at || tool === 'fan') return;
+    const c = this.cell;
+    const box =
+      tool === 'rowRocket'
+        ? { left: 0, top: at.row * c, width: this.cols * c, height: c }
+        : tool === 'anchor'
+          ? { left: at.col * c, top: 0, width: c, height: this.rows * c }
+          : { left: at.col * c, top: at.row * c, width: c, height: c };
+    this.previewEl = this.fx('fx-tool-preview', {
+      left: `${box.left}px`,
+      top: `${box.top}px`,
+      width: `${box.width}px`,
+      height: `${box.height}px`,
+    });
   }
 
   /** An expanding shockwave ring. `radius` is in cells. */

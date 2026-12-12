@@ -11,7 +11,9 @@ export type FireKind =
   | 'helicopter' // clears the + around it, then flies to one piece (maybe carrying a bomb or rocket)
   | 'cross' // one row and one column (rocket + rocket)
   | 'bigCross' // three rows and three columns (rocket + bomb)
-  | 'board'; // everything (rainbow + rainbow)
+  | 'board' // everything (rainbow + rainbow)
+  | 'pickaxe' // one cell (panel booster)
+  | 'anchor'; // one column, dropped from the top (panel booster)
 
 /** A booster about to fire. */
 export interface Activation {
@@ -201,6 +203,10 @@ export function runBlast(
       }
       case 'board':
         return { area: playablePositions(work) };
+      case 'pickaxe':
+        return { area: isPlayable(work, act.origin) ? [act.origin] : [] };
+      case 'anchor':
+        return { area: line(work, act.origin, 'vertical') };
       case 'rainbow': {
         const colorType = act.colorType ?? mostCommonType(work) ?? undefined;
         const area = colorType

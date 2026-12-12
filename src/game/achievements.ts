@@ -162,6 +162,8 @@ export interface Unlock {
   def: AchievementDef;
   tier: number;
   name: string;
+  /** Fans the rank earned for the booster panel (set by the app when it gives them). */
+  fans?: number;
 }
 
 /** Ranks reached between two versions of a profile (one entry per achievement, the highest new rank). */
@@ -182,7 +184,9 @@ export function mergeUnlocks(unlocks: Unlock[]): Unlock[] {
   const best = new Map<string, Unlock>();
   for (const u of unlocks) {
     const seen = best.get(u.def.id);
-    if (!seen || u.tier > seen.tier) best.set(u.def.id, seen ? { ...u } : u);
+    const keep = !seen || u.tier > seen.tier ? u : seen;
+    const fans = (seen?.fans ?? 0) + (u.fans ?? 0);
+    best.set(u.def.id, fans > 0 ? { ...keep, fans } : keep);
   }
   return [...best.values()];
 }

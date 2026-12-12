@@ -1,5 +1,5 @@
 import { activationFor, type Activation, type BlastOptions } from './blast';
-import { cloneBoard, getPiece, isBooster, playablePositions } from './board';
+import { cloneBoard, getPiece, isBooster, isPlayable, playablePositions } from './board';
 import { blastStep, resolveCascades, type CascadeStep } from './cascade';
 import { planCombo, type ComboKind, type Conversion } from './combos';
 import { ENGINE_CONFIG } from './config';
@@ -25,7 +25,7 @@ export function newGame(rng: Rng, options: NewBoardOptions = {}): GameState {
 export type MoveResult =
   | {
       accepted: false;
-      reason: SwapRejection | 'not-booster';
+      reason: SwapRejection | 'not-booster' | 'no-cell';
       /** Unchanged. A rejected move snaps back and doesn't use a move. */
       state: GameState;
     }
@@ -40,6 +40,8 @@ export type MoveResult =
       points: number;
       /** Set when the settled board had no valid move and got shuffled. */
       shuffle: ShuffleResult | null;
+      /** The fan: the board right after every free piece was rearranged, before matches clear. */
+      fanned?: Board;
     };
 
 /** Settle the board after step 1, shuffle if stuck, and build the result. */
@@ -171,4 +173,67 @@ export function captainsBonusRounds(
     current = round.state;
   }
   return rounds;
+}
+
+// ---- panel boosters ---------------------------------------------------------------------------
+
+/**
+ * The four boosters in the level's side panel. Code names: the plain name "rocket" is already
+ * the board booster, so the panel's row rocket is `rowRocket`.
+ */
+export const PANEL_TOOLS = ['pickaxe', 'rowRocket', 'anchor', 'fan'] as const;
+export type PanelTool = (typeof PANEL_TOOLS)[number];
+
+/** Whether a panel booster needs the player to pick a cell (the fan works straight away). */
+export function toolNeedsCell(tool: PanelTool): boolean {
+  return tool !== 'fan';
+}
+
+/**
+ * Rearrange every character piece on the board at random. Boosters stay where they are.
+ * Unlike the shuffle, matches are allowed: they clear like a cascade afterwards.
+ */
+export function fanBoard(board: Board, rng: Rng): Board {
+  const spots = playablePositions(board).filter((p) => board.cells[p.row][p.col]?.type);
+  const pieces = spots.map((p) => board.cells[p.row][p.col]!);
+  const kinds = new Set(pieces.map((p) => p.type));
+  const next = cloneBoard(board);
+  // Try for an arrangement that actually looks different (any shuffle of one kind can't).
+  for (let attempt = 0; attempt < 10; attempt++) {
+    shuffleInPlace(rng, pieces);
+    if (kinds.size < 2 || pieces.some((p, i) => p.type !== board.cells[spots[i].row][spots[i].col]!.type)) break;
+  }
+  spots.forEach((p, i) => (next.cells[p.row][p.col] = { ...pieces[i] }));
+  return next;
+}
+
+/**
+ * Use a panel booster. Costs no move. Whatever it clears scores and counts toward the goal,
+ * then the board falls and cascades as usual.
+ * - pickaxe: clears one cell (sets off a board booster it hits)
+ * - rowRocket: clears the row through `cell`
+ * - anchor: clears the column through `cell`
+ * - fan: rearranges every free piece (no cell needed); any matches it makes clear
+ */
+export function useTool(
+  state: GameState,
+  tool: PanelTool,
+  cell: Pos | null,
+  rng: Rng,
+  options: MoveOptions = {},
+): MoveResult {
+  if (tool === 'fan') {
+    const fanned = fanBoard(state.board, rng);
+    return { ...finish(state, fanned, null, null, fanned, rng, [], false), fanned };
+  }
+  if (!cell || !isPlayable(state.board, cell)) return { accepted: false, reason: 'no-cell', state };
+  if (tool === 'pickaxe' && !getPiece(state.board, cell)) return { accepted: false, reason: 'no-piece', state };
+  const act: Activation =
+    tool === 'pickaxe'
+      ? { kind: 'pickaxe', origin: cell }
+      : tool === 'anchor'
+        ? { kind: 'anchor', origin: cell, orientation: 'vertical' }
+        : { kind: 'rocket', origin: cell, orientation: 'horizontal' };
+  const first = blastStep(state.board, [act], [], rng, options);
+  return finish(state, state.board, null, first, first.board, rng, [], false);
 }

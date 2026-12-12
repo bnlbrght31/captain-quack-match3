@@ -45,6 +45,29 @@ export class SaveStore {
   }
 }
 
+const DEVICE_KEY = 'cq-device-id';
+
+/**
+ * This device's own id, kept outside the save so syncing never copies it. Per-device tallies
+ * (boosters used) are filed under it.
+ */
+export function deviceId(kv: KeyValue = localKeyValue, make: () => string = randomId): string {
+  const have = kv.get(DEVICE_KEY);
+  if (have) return have;
+  const id = make();
+  kv.set(DEVICE_KEY, id);
+  return id;
+}
+
+function randomId(): string {
+  try {
+    if (crypto.randomUUID) return `d-${crypto.randomUUID()}`;
+  } catch {
+    // fall through (no https on the phone-on-Wi-Fi dev setup)
+  }
+  return `d-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 /**
  * Ask the browser not to clear our storage. Safari can wipe site data that hasn't been used
  * for a while unless the game is installed to the Home Screen (milestone 7).

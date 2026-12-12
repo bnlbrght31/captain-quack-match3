@@ -1,5 +1,6 @@
 import type { App } from '../../app';
-import { captainsBonusRounds, createRng } from '../../engine';
+import { captainsBonusRounds, createRng, PANEL_TOOLS, toolNeedsCell, type PanelTool } from '../../engine';
+import { levelWinRewards, supplyCounts, type ToolCounts } from '../../game/boosters';
 import {
   applyLevelMove,
   goalItems,
@@ -15,13 +16,16 @@ import type { Unlock } from '../../game/achievements';
 import {
   canSkipLevel,
   getProfile,
+  grantRewards,
   recordLevel,
   recordLevelFail,
   recordLevelWinStats,
   recordMoveStats,
   skipLevel,
+  spendBooster,
 } from '../../game/save';
-import { getLevel, LEVELS } from '../../levels';
+import { getLevel, LEVELS, seaEnds } from '../../levels';
+import { TOOL_HINT, TOOL_NAME, toolSvg } from '../tool-art';
 import { PIECE_NAME, pieceUrl } from '../assets';
 import { h, type Screen } from '../dom';
 import { ICONS } from '../icons';
@@ -126,6 +130,74 @@ export function levelScreen(app: App, profileId: string, levelId: number): Scree
     h('div', { class: 'starbar', 'aria-hidden': 'true' }, firstStar, h('span', { class: 'starbar-track' }, fill, ...markers)),
   );
 
+  // ---- booster panel: the kid's pick axes, rockets, anchors and fans ----
+  const toolButtons = new Map<PanelTool, { btn: HTMLButtonElement; count: HTMLElement }>();
+  const toolHint = h('span', { class: 'tool-hint' });
+  const cancelBtn = h(
+    'button',
+    { class: 'tool-cancel', type: 'button', 'aria-label': 'Put the booster back', onclick: () => shell.controller.setTool(null) },
+    '✕',
+  );
+  const panel = h(
+    'aside',
+    { class: 'tool-panel', 'aria-label': 'Boosters' },
+    h(
+      'div',
+      { class: 'tool-buttons' },
+      ...PANEL_TOOLS.map((tool) => {
+        const count = h('span', { class: 'tool-count' });
+        const btn = h(
+          'button',
+          { class: 'tool-btn', type: 'button', onclick: () => pickTool(tool) },
+          h('span', { class: 'tool-icon', html: toolSvg(tool) }),
+          count,
+        ) as HTMLButtonElement;
+        toolButtons.set(tool, { btn, count });
+        return btn;
+      }),
+    ),
+    h('div', { class: 'tool-picked' }, toolHint, cancelBtn),
+  );
+  const toolCounts = (): ToolCounts => supplyCounts(getProfile(app.store.data, profileId)!.boosters);
+  const showTools = () => {
+    const counts = toolCounts();
+    const picked = shell.controller.pickedTool;
+    for (const [tool, { btn, count }] of toolButtons) {
+      count.textContent = String(counts[tool]);
+      btn.classList.toggle('empty', counts[tool] === 0);
+      btn.classList.toggle('picked', picked === tool);
+      btn.setAttribute('aria-label', `${TOOL_NAME[tool]}, ${counts[tool]} left`);
+      btn.setAttribute('aria-pressed', String(picked === tool));
+    }
+    panel.classList.toggle('picking', !!picked);
+    toolHint.textContent = picked ? TOOL_HINT[picked] : '';
+  };
+  const pickTool = (tool: PanelTool) => {
+    app.sfx.unlock();
+    const c = shell.controller;
+    if (c.locked || c.isBusy || over) return;
+    if (c.pickedTool === tool) {
+      c.setTool(null);
+      return;
+    }
+    if (toolCounts()[tool] === 0) {
+      app.sfx.invalid();
+      toolButtons.get(tool)!.btn.animate(
+        [{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(0)' }],
+        { duration: 260 },
+      );
+      return;
+    }
+    app.sfx.select();
+    if (toolNeedsCell(tool)) {
+      c.setTool(tool);
+      showTools();
+    } else {
+      c.setTool(null);
+      void c.tryTool(tool, null);
+    }
+  };
+
   const movesPill = pill('Moves');
   const showGoal = () => {
     goalItems(run).forEach((g, i) => {
@@ -150,16 +222,25 @@ export function levelScreen(app: App, profileId: string, levelId: number): Scree
     rng,
     pills: [movesPill.el],
     strip,
+    side: panel,
     onHome: () => void leave(),
     onScore: showScore,
     controller: {
       moveOptions: () => ({ goalTypes: goalTypesLeft(run) }),
+      onToolUse: (tool) => {
+        const next = spendBooster(app.store.data, profileId, app.deviceId, tool);
+        if (!next) return false;
+        app.store.update(() => next);
+        window.setTimeout(showTools);
+        return true;
+      },
       onSettled: (_state, result) => {
         pendingUnlocks.push(...app.track(profileId, (save) => recordMoveStats(save, profileId, result)));
         run = applyLevelMove(run, result);
         showGoal();
         if (goalMet(run) || outOfMoves(run)) {
           over = true;
+          shell.controller.setTool(null);
           shell.controller.locked = true; // no more moves while we wrap up
           void shell.controller.whenIdle().then(() => (goalMet(run) ? win() : lose()));
         }
@@ -167,6 +248,8 @@ export function levelScreen(app: App, profileId: string, levelId: number): Scree
     },
   });
   const { controller, hud, el } = shell;
+  controller.onToolEnd = showTools;
+  showTools();
   showGoal();
   showScore(0);
 
@@ -233,14 +316,22 @@ export function levelScreen(app: App, profileId: string, levelId: number): Scree
     await wait(400);
     const score = run.state.score;
     const stars = starsFor(level, score, true);
-    const oldBest = getProfile(app.store.data, profileId)?.levels[levelId]?.best ?? 0;
+    const old = getProfile(app.store.data, profileId)?.levels[levelId];
+    const oldBest = old?.best ?? 0;
     const rec = recordLevel(app.store.data, profileId, levelId, stars, score);
     app.store.update(() => rec.save);
+    let earned: ToolCounts | null = null;
+    app.store.update((save) => {
+      const g = grantRewards(save, profileId, levelWinRewards(levelId, stars, old?.stars ?? 0, seaEnds()));
+      earned = g.added;
+      return g.save;
+    });
     pendingUnlocks.push(...app.track(profileId, (save) => recordLevelWinStats(save, profileId, stars)));
-    showWinCard(stars, score, score > oldBest && oldBest > 0, rec.firstClear);
+    showWinCard(stars, score, score > oldBest && oldBest > 0, rec.firstClear, earned);
   };
 
-  const showWinCard = (stars: number, score: number, newBest: boolean, firstClear: boolean) => {
+  const showWinCard = (stars: number, score: number, newBest: boolean, firstClear: boolean, earned: ToolCounts | null) => {
+    const gifts = earned ? PANEL_TOOLS.filter((t) => earned![t] > 0) : [];
     const next = levelId < LEVELS.length ? levelId + 1 : null;
     const row = starRow(0, 64, 'big');
     const card = h(
@@ -253,6 +344,16 @@ export function levelScreen(app: App, profileId: string, levelId: number): Scree
         row,
         h('p', { class: 'results-score' }, formatScore(score)),
         newBest ? h('p', { class: 'results-badge' }, 'New best!') : null,
+        gifts.length
+          ? h(
+              'div',
+              { class: 'results-gifts', 'aria-label': `You earned ${gifts.map((t) => `${earned![t]} ${TOOL_NAME[t]}`).join(', ')}` },
+              h('span', { class: 'results-gifts-label' }, 'You earned'),
+              ...gifts.map((t) =>
+                h('span', { class: 'gift' }, h('span', { class: 'gift-icon', html: toolSvg(t) }), h('span', { class: 'gift-count' }, `+${earned![t]}`)),
+              ),
+            )
+          : null,
         h(
           'div',
           { class: 'dialog-buttons' },

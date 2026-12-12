@@ -1,7 +1,8 @@
 import { PIECE_TYPES } from './engine';
 import { newUnlocks, type Unlock } from './game/achievements';
-import { getProfile, type SaveData } from './game/save';
-import { requestPersistentStorage, SaveStore } from './game/store';
+import { rankReward } from './game/boosters';
+import { getProfile, grantRewards, type SaveData } from './game/save';
+import { deviceId, requestPersistentStorage, SaveStore } from './game/store';
 import { preloadPieces } from './ui/assets';
 import { Sfx } from './ui/audio';
 import { Toaster } from './ui/badges';
@@ -21,6 +22,8 @@ const WAVE = `<svg viewBox="0 0 1200 100" preserveAspectRatio="none" aria-hidden
 export class App {
   readonly store = new SaveStore();
   readonly sfx = new Sfx();
+  /** This device's id (per-device tallies such as boosters used). */
+  readonly deviceId = deviceId();
   /** "New rank!" toasts. Screens decide when it's a calm moment to show them. */
   readonly toaster = new Toaster(this.sfx);
   private host: HTMLElement;
@@ -49,7 +52,18 @@ export class App {
     const before = getProfile(this.store.data, profileId);
     this.store.update(change);
     const after = getProfile(this.store.data, profileId);
-    return before && after ? newUnlocks(before, after) : [];
+    const unlocks = before && after ? newUnlocks(before, after) : [];
+    // Every new badge rank earns a fan for the booster panel.
+    for (const u of unlocks) {
+      let fans = 0;
+      this.store.update((save) => {
+        const r = grantRewards(save, profileId, [rankReward(u.def.id, u.tier)]);
+        fans = r.added.fan;
+        return r.save;
+      });
+      if (fans > 0) u.fans = fans;
+    }
+    return unlocks;
   }
 
   private show(screen: Screen): void {

@@ -1,4 +1,5 @@
 import { mergeUnlocks, type BadgeIcon, type Unlock } from '../game/achievements';
+import { toolSvg } from './tool-art';
 import { pieceUrl, TILE_TINT } from './assets';
 import type { Sfx } from './audio';
 import { boosterSvg } from './booster-art';
@@ -71,6 +72,7 @@ export class Toaster {
         h('span', { class: 'toast-name' }, u.def.name),
         h('span', { class: `toast-rank ${tierClass(u.tier)}` }, u.name),
       ),
+      u.fans ? h('span', { class: 'toast-reward', 'aria-label': `plus ${u.fans} fan` }, h('span', { class: 'toast-reward-icon', html: toolSvg('fan') }), `+${u.fans}`) : null,
     );
     this.host.append(toast);
     toast.animate(

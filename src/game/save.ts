@@ -9,6 +9,7 @@ import {
   type Piece,
   type PieceType,
 } from '../engine';
+import { giveReward, newSupply, parseSupply, toolCounts, useFromSupply, type BoosterSupply, type Reward, type ToolCounts } from './boosters';
 import { addLevelWin, addMove, emptyStats, parseStats, type Stats } from './stats';
 
 export const SAVE_VERSION = 1;
@@ -48,6 +49,8 @@ export interface Profile {
   levels: Record<number, LevelProgress>;
   /** Lifetime counters behind the achievements. */
   stats: Stats;
+  /** Panel boosters: rewards given and boosters used (see boosters.ts). */
+  boosters: BoosterSupply;
 }
 
 export interface MinuteScore {
@@ -109,6 +112,7 @@ export function addProfile(
     minuteBest: 0,
     levels: {},
     stats: emptyStats(),
+    boosters: newSupply(),
   };
   return { save: { ...save, profiles: [...save.profiles, profile] }, profile };
 }
@@ -228,6 +232,30 @@ export function nextLevel(profile: Profile, levelCount: number): number {
   for (let id = 1; id <= levelCount; id++) if (!(profile.levels[id]?.stars > 0) && !profile.levels[id]?.skipped) return id;
   for (let id = 1; id <= levelCount; id++) if (isSkipped(profile, id)) return id;
   return levelCount;
+}
+
+// ---- panel boosters ------------------------------------------------------------------------
+
+/** Give a kid rewards (each id only once). Returns what was actually added, summed. */
+export function grantRewards(save: SaveData, id: string, rewards: Reward[]): { save: SaveData; added: ToolCounts } {
+  const added = toolCounts();
+  const profile = getProfile(save, id);
+  if (!profile || rewards.length === 0) return { save, added };
+  let supply = profile.boosters;
+  for (const reward of rewards) {
+    const r = giveReward(supply, reward);
+    if (!r) continue;
+    supply = r.supply;
+    for (const t of Object.keys(added) as (keyof ToolCounts)[]) added[t] += r.added[t];
+  }
+  return { save: patchProfile(save, id, (p) => ({ ...p, boosters: supply })), added };
+}
+
+/** Use one of a kid's panel boosters on this device. Null if they have none left. */
+export function spendBooster(save: SaveData, id: string, device: string, tool: keyof ToolCounts): SaveData | null {
+  const profile = getProfile(save, id);
+  const supply = profile && useFromSupply(profile.boosters, device, tool);
+  return supply ? patchProfile(save, id, (p) => ({ ...p, boosters: supply })) : null;
 }
 
 // ---- lifetime stats (achievements) --------------------------------------------------------
@@ -353,6 +381,7 @@ function validProfile(x: unknown): Profile | null {
     minuteBest: isInt(x.minuteBest) ? x.minuteBest : 0,
     levels,
     stats: parseStats(x.stats) ?? statsFromLevels(levels),
+    boosters: parseSupply(x.boosters),
   };
 }
 
