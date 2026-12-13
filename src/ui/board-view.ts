@@ -20,6 +20,11 @@ import { Particles } from './particles';
 import { toolSvg } from './tool-art';
 import { BUBBLE_SVG, crateSvg, PAINT, PAINT_CAN_SVG, SEAWEED_SVG, TOY_SVG } from './item-art';
 import { TIMING } from './timing';
+import { bigItemName, bigItemSvg, toyLook } from './big-item-art';
+
+/** What a piece looks like right now (redraw the tile when it changes). */
+const look = (p: Piece) =>
+  p.item !== undefined ? `${p.item}:${p.hp}:${p.locked ? 1 : 0}:${p.need ?? ''}` : `${p.crate ?? ''}:${p.bubble ? 1 : 0}`;
 
 interface PieceEl {
   piece: Piece;
@@ -32,6 +37,11 @@ interface PieceEl {
 const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
 const done = (a: Animation) => a.finished.then(() => undefined, () => undefined);
 const BOOSTER_POP = '#FFE27A';
+/** Particle colors for the newer items. */
+const BIG_POP: Record<string, string> = {
+  chest: '#FFC928', castle: '#F2D59A', safe: '#FFC928', trunk: '#3D8CC4', gift: '#FF6B9A', pinata: '#B07BFF', palm: '#3FAE5A',
+  cannon: '#9AA8B8', crab: '#F05A40', jelly: '#FF9FD6', soap: '#C6F4EB', clam: '#F6D2E8',
+};
 
 /**
  * Draws the board as DOM tiles moved with CSS transforms. It only animates what the
@@ -114,9 +124,19 @@ export class BoardView {
         const c = document.createElement('div');
         c.className = (row + col) % 2 === 0 ? 'cell' : 'cell cell-alt';
         c.style.transform = this.transform({ row, col });
+        if (board.dock?.[row][col]) c.classList.add('dock');
+        const whirl = board.portals?.find((w) => (w.from.row === row && w.from.col === col) || (w.to.row === row && w.to.col === col));
+        if (whirl) c.classList.add(whirl.from.row === row && whirl.from.col === col ? 'whirl-in' : 'whirl-out');
         this.cellsLayer.append(c);
         this.cellEls.set(row * board.cols + col, c);
       }
+    }
+    this.el.querySelector('.board-flow')?.remove();
+    if (board.flow && board.flow !== 'down') {
+      const flow = document.createElement('div');
+      flow.className = `board-flow flow-${board.flow}`;
+      flow.setAttribute('aria-hidden', 'true');
+      this.el.append(flow);
     }
     this.setCellSize(this.cell);
     this.sync(board, false);
@@ -140,7 +160,7 @@ export class BoardView {
         }
         p.pos = { row, col };
         p.el.style.transform = this.transform(p.pos);
-        if (p.piece.crate !== piece.crate || !!p.piece.bubble !== !!piece.bubble) this.dressItem(p, piece);
+        if (look(p.piece) !== look(piece)) this.dressItem(p, piece);
       }
     }
     // Sand lives on the cells, under the pieces (which sit a little smaller so it shows).
@@ -148,6 +168,8 @@ export class BoardView {
       const sandy = !!board.sand?.[Math.floor(k / board.cols)]?.[k % board.cols];
       c.classList.toggle('sand', sandy);
       c.classList.toggle('painted', !!board.paint?.[Math.floor(k / board.cols)]?.[k % board.cols]);
+      c.classList.toggle('suds', !!board.suds?.[Math.floor(k / board.cols)]?.[k % board.cols]);
+      this.setJigsaw(c, board.jigsaw?.[Math.floor(k / board.cols)]?.[k % board.cols] ?? null);
     }
     for (const p of this.pieces.values()) p.el.classList.toggle('on-sand', !!board.sand?.[p.pos.row]?.[p.pos.col]);
     for (const [id, p] of this.pieces) {
@@ -160,13 +182,44 @@ export class BoardView {
     this.applySelection();
   }
 
+  /** A puzzle square shows the character whose match places it. */
+  private setJigsaw(c: HTMLDivElement, type: Piece['type'] | null): void {
+    const want = type ?? '';
+    if ((c.dataset.jigsaw ?? '') === want) return;
+    c.dataset.jigsaw = want;
+    c.classList.toggle('jigsaw', !!type);
+    c.querySelector('.jigsaw-ghost')?.remove();
+    if (!type) {
+      c.style.removeProperty('--jig');
+      return;
+    }
+    c.style.setProperty('--jig', TILE_TINT[type]);
+    const ghost = document.createElement('img');
+    ghost.className = 'jigsaw-ghost';
+    ghost.alt = '';
+    ghost.src = pieceUrl(type);
+    c.append(ghost);
+  }
+
   private createPiece(piece: Piece, pos: Pos): PieceEl {
     const el = document.createElement('div');
     el.className = 'piece';
     el.style.transform = this.transform(pos);
     const tile = document.createElement('div');
     let img: HTMLImageElement | null = null;
-    if (piece.toy || piece.seaweed) {
+    const toyish = toyLook(piece);
+    if (piece.item !== undefined) {
+      tile.className = `tile item-tile big big-${piece.item}`;
+      tile.innerHTML = bigItemSvg(piece);
+      tile.setAttribute('role', 'img');
+      tile.setAttribute('aria-label', bigItemName(piece));
+      if (piece.item === 'cannon') this.dressCannon(tile, piece);
+    } else if (toyish) {
+      tile.className = `tile item-tile toy ${piece.toy ? (piece.look ?? '') : ''}`;
+      tile.innerHTML = toyish.svg;
+      tile.setAttribute('role', 'img');
+      tile.setAttribute('aria-label', toyish.name);
+    } else if (piece.toy || piece.seaweed) {
       tile.className = `tile item-tile ${piece.toy ? 'toy' : 'seaweed'}`;
       tile.innerHTML = piece.toy ? TOY_SVG : SEAWEED_SVG;
       tile.setAttribute('role', 'img');
@@ -214,9 +267,29 @@ export class BoardView {
     await done(p.tile.animate([{ transform: 'scale(0.2) rotate(-30deg)' }, { transform: 'scale(1.15) rotate(6deg)', offset: 0.7 }, { transform: 'scale(1)' }], { duration: 380, easing: 'ease-out' }));
   }
 
+  /** A cannon's load: the character it wants and how many more. */
+  private dressCannon(tile: HTMLDivElement, piece: Piece): void {
+    if (piece.item !== 'cannon' || !piece.ammo) return;
+    const tag = document.createElement('div');
+    tag.className = 'cannon-load';
+    const img = document.createElement('img');
+    img.src = pieceUrl(piece.ammo);
+    img.alt = '';
+    const n = document.createElement('span');
+    n.textContent = String(piece.need ?? 0);
+    tag.append(img, n);
+    tile.append(tag);
+  }
+
   /** Show a crate's current layers, or add/remove a piece's bubble. */
   private dressItem(p: PieceEl, piece: Piece): void {
     p.piece = piece;
+    if (piece.item !== undefined) {
+      p.tile.innerHTML = bigItemSvg(piece);
+      p.tile.setAttribute('aria-label', bigItemName(piece));
+      if (piece.item === 'cannon') this.dressCannon(p.tile, piece);
+      return;
+    }
     if (piece.crate !== undefined) {
       p.tile.innerHTML = crateSvg(piece.crate);
       p.tile.setAttribute('aria-label', `Toy crate, ${piece.crate} ${piece.crate === 1 ? 'layer' : 'layers'}`);
@@ -249,6 +322,13 @@ export class BoardView {
     await Promise.all(
       hits.map(async (hit) => {
         const { x, y } = this.center(hit.pos);
+        if (hit.item === 'suds' || hit.item === 'jigsaw') {
+          const c = this.cellEls.get(hit.pos.row * this.cols + hit.pos.col);
+          if (hit.item === 'suds') c?.classList.remove('suds');
+          else if (c) this.setJigsaw(c, null);
+          this.particles.burst(x, y, hit.item === 'suds' ? '#E8FBFF' : '#FFD21F', this.cell, 10);
+          return;
+        }
         if (hit.item === 'paint') {
           await wait(paintDelay(hit.pos));
           const c = this.cellEls.get(hit.pos.row * this.cols + hit.pos.col);
@@ -265,12 +345,51 @@ export class BoardView {
         }
         const p = this.at(hit.pos);
         if (!p) return;
-        if (hit.item === 'toy') {
-          // Home! The boat sails down off the board.
-          await done(p.el.animate([{ transform: this.transform(hit.pos), opacity: 1 }, { transform: `${this.transform({ row: hit.pos.row + 1.2, col: hit.pos.col })} rotate(12deg)`, opacity: 0 }], { duration: 420, easing: 'ease-in' }));
+        if (hit.item === 'toy' || hit.item === 'coconut' || hit.item === 'pearl') {
+          // Home! The boat (coconut, pearl) leaves the board over the edge the pieces flow to.
+          const flow = this.board?.flow ?? 'down';
+          const off = { down: [1.2, 0], up: [-1.2, 0], left: [0, -1.2], right: [0, 1.2] }[flow];
+          await done(p.el.animate([{ transform: this.transform(hit.pos), opacity: 1 }, { transform: `${this.transform({ row: hit.pos.row + off[0], col: hit.pos.col + off[1] })} rotate(12deg)`, opacity: 0 }], { duration: 420, easing: 'ease-in' }));
           this.particles.burst(x, y, '#FFD21F', this.cell, 14);
           p.el.remove();
           this.pieces.delete(p.piece.id);
+          return;
+        }
+        if (hit.to && (hit.item === 'crabStep' || hit.item === 'crab' || hit.item === 'jelly')) {
+          await this.walk(p, hit.pos, hit.to, hit.item === 'jelly');
+          if (hit.item === 'crab') {
+            this.particles.burst(this.center(hit.to).x, this.center(hit.to).y, '#9FD8FF', this.cell, 16);
+            await done(p.tile.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(0.3) translateY(30%)', opacity: 0 }], { duration: 260, easing: 'ease-in' }));
+            p.el.remove();
+            this.pieces.delete(p.piece.id);
+          } else if (hit.rest !== undefined && p.piece.item !== undefined) {
+            this.dressItem(p, { ...p.piece, hp: hit.rest });
+          }
+          return;
+        }
+        if (hit.becomes) {
+          // Gifts and piñatas burst into their prize; palm leaves fall away from a coconut.
+          this.particles.burst(x, y, p.piece.item ? BIG_POP[p.piece.item] : BOOSTER_POP, this.cell, 18);
+          await done(p.tile.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(1.3) rotate(10deg)', opacity: 0 }], { duration: 220, easing: 'ease-in' }));
+          p.el.remove();
+          this.pieces.delete(p.piece.id);
+          const n = this.createPiece(hit.becomes, hit.pos);
+          await done(n.tile.animate([{ transform: 'scale(0.2)' }, { transform: 'scale(1.25)', offset: 0.6 }, { transform: 'scale(1)' }], { duration: 300, easing: 'ease-out' }));
+          return;
+        }
+        if (p.piece.item !== undefined) {
+          const color = hit.item === 'coin' || hit.item === 'gold' ? '#FFC928' : BIG_POP[p.piece.item];
+          const gone = hit.rest === 0 || (hit.rest === undefined && hit.left === 0);
+          this.particles.burst(x, y, color, this.cell, gone ? 16 : 9);
+          if (gone) {
+            await done(p.tile.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(1.25) rotate(-8deg)', opacity: 0 }], { duration: 260, easing: 'ease-in' }));
+            p.el.remove();
+            this.pieces.delete(p.piece.id);
+            return;
+          }
+          await done(p.tile.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(-8deg) scale(0.92)' }, { transform: 'rotate(6deg)' }, { transform: 'rotate(0)' }], { duration: 260 }));
+          if (hit.item === 'safe') this.dressItem(p, { ...p.piece, locked: false });
+          else if (hit.rest !== undefined) this.dressItem(p, { ...p.piece, hp: hit.rest });
           return;
         }
         if (hit.item === 'paintCan') {
@@ -305,6 +424,41 @@ export class BoardView {
           p.el.remove();
           this.pieces.delete(p.piece.id);
         }
+      }),
+    );
+  }
+
+  /**
+   * A crab scuttles (or a jellyfish drifts) from one square to another; the piece that was there
+   * takes its old square.
+   */
+  private async walk(p: PieceEl, from: Pos, to: Pos, drift: boolean): Promise<void> {
+    const other = this.at(to);
+    if (drift) {
+      const fade = p.tile.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(0.6) translateY(-20%)' }], { duration: 180, fill: 'forwards' });
+      await done(fade);
+      fade.cancel(); // (a held end state would keep the tile invisible)
+      p.pos = to;
+      p.el.style.transform = this.transform(to);
+      if (other && other !== p) {
+        other.pos = from;
+        other.el.style.transform = this.transform(from);
+      }
+      await done(p.tile.animate([{ opacity: 0, transform: 'scale(0.6) translateY(20%)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 220, easing: 'ease-out' }));
+      return;
+    }
+    const opts = { duration: 240, easing: 'cubic-bezier(.4, 0, .2, 1)' };
+    await Promise.all([this.move(p, from, to, null, opts), other && other !== p ? this.move(other, to, from, null, opts) : Promise.resolve()]);
+  }
+
+  /** Soap bars slide onto a neighbor (who takes the soap's square), leaving suds behind. */
+  async slideSoap(slid: { id: number; from: Pos; to: Pos }[]): Promise<void> {
+    await Promise.all(
+      slid.map(async (s) => {
+        const p = this.pieces.get(s.id);
+        if (!p) return;
+        await this.walk(p, s.from, s.to, false);
+        this.cellEls.get(s.from.row * this.cols + s.from.col)?.classList.add('suds');
       }),
     );
   }
@@ -758,16 +912,34 @@ export class BoardView {
     const duration = (cells: number) =>
       Math.min(TIMING.fallBaseMs + TIMING.fallPerCellMs * cells, TIMING.fallMaxMs);
 
+    const cells = (a: Pos, b: Pos) => Math.abs(b.row - a.row) + Math.abs(b.col - a.col);
     const moves: Promise<void>[] = [];
     for (const f of falls) {
       const p = this.pieces.get(f.id);
       if (!p) continue;
-      moves.push(this.move(p, f.from, f.to, bounce(f.from, f.to), { duration: duration(f.to.row - f.from.row) }));
+      if (f.via) {
+        // Into the whirlpool, out of the other one, then on down.
+        const [into, out] = f.via;
+        moves.push(
+          (async () => {
+            await this.move(p, f.from, into, null, { duration: duration(cells(f.from, into)), easing: 'ease-in' });
+            const sink = p.tile.animate([{ transform: 'scale(1) rotate(0)', opacity: 1 }, { transform: 'scale(0.2) rotate(360deg)', opacity: 0 }], { duration: 200, fill: 'forwards' });
+            await done(sink);
+            p.pos = out;
+            p.el.style.transform = this.transform(out);
+            sink.cancel(); // (a held end state would keep the tile invisible)
+            await done(p.tile.animate([{ transform: 'scale(0.2) rotate(-360deg)', opacity: 0 }, { transform: 'scale(1) rotate(0)', opacity: 1 }], { duration: 200 }));
+            if (cells(out, f.to) > 0) await this.move(p, out, f.to, bounce(out, f.to), { duration: duration(cells(out, f.to)) });
+          })(),
+        );
+        continue;
+      }
+      moves.push(this.move(p, f.from, f.to, bounce(f.from, f.to), { duration: duration(cells(f.from, f.to)) }));
     }
     for (const s of spawns) {
       const p = this.createPiece(s.piece, s.pos);
-      const from = { row: s.fromRow, col: s.pos.col };
-      moves.push(this.move(p, from, s.pos, bounce(from, s.pos), { duration: duration(s.pos.row - s.fromRow) }));
+      const from = s.from ?? { row: s.fromRow, col: s.pos.col };
+      moves.push(this.move(p, from, s.pos, bounce(from, s.pos), { duration: duration(cells(from, s.pos)) }));
     }
     await Promise.all(moves);
   }

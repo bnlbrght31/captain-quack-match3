@@ -64,6 +64,9 @@ function goalVerb(level: LevelDef): string {
   const goal = level.goal;
   if (goal.type === 'collect') return 'Collect';
   if (goal.type !== 'items') return 'Goal';
+  if (goal.items.every((i) => i === 'cannon')) return 'Fire';
+  if (goal.items.every((i) => i === 'crab')) return 'Bring home';
+  if (goal.items.every((i) => ['coin', 'gold', 'pearl', 'coconut', 'toy', 'crab'].includes(i))) return 'Collect';
   if (!goal.items.includes('paint')) return 'Clear';
   return goal.items.length === 1 ? 'Paint' : 'Paint and clear';
 }
@@ -89,9 +92,9 @@ function goalPicture(level: LevelDef, run: LevelRun | null): HTMLElement {
         const g = counts?.[i];
         return h(
           'span',
-          { class: 'goal-big-item', 'aria-label': g ? `${g.have} of ${g.need} ${ITEM_NAME[item]}` : item === 'toy' ? `bring ${level.toys ?? 0} lost toys home` : item === 'paint' ? 'every square' : `all the ${ITEM_NAME[item]}` },
+          { class: 'goal-big-item', 'aria-label': g ? `${g.have} of ${g.need} ${ITEM_NAME[item]}` : item === 'toy' ? `bring ${level.toys ?? 0} lost toys home` : item === 'pearl' ? `collect ${level.pearls ?? 0} pearls` : item === 'paint' ? 'every square' : `all the ${ITEM_NAME[item]}` },
           h('span', { class: 'goal-item-icon big', html: itemSvg(item) }),
-          h('span', { class: 'goal-big-count' }, g ? `${g.have}/${g.need}` : item === 'toy' ? `×${level.toys ?? 0}` : item === 'paint' ? 'every square' : 'all'),
+          h('span', { class: 'goal-big-count' }, g ? `${g.have}/${g.need}` : item === 'toy' ? `×${level.toys ?? 0}` : item === 'pearl' ? `×${level.pearls ?? 0}` : item === 'paint' ? 'every square' : 'all'),
         );
       }),
     );

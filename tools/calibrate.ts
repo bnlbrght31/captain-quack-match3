@@ -7,11 +7,12 @@
 //   kid  – plays any match it sees (or taps a booster now and then). Stands in for the 5-year-old.
 //   smart – tries every move and picks the one that helps the goal most. Stands in for the 9-year-old.
 // Tiers (see levels-design.mjs) decide how hard calibration makes each level.
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { test } from 'vitest';
 import {
   captainsBonusRounds,
   createRng,
+  dockDistance,
   findValidMoves,
   makeMove,
   playablePositions,
@@ -36,7 +37,19 @@ type Tier = 'gentle' | 'medium' | 'hard' | 'expert';
 type Bot = 'kid' | 'smart';
 type Played = Extract<MoveResult, { accepted: true }>;
 
-const RUNS: Record<Bot, number> = { kid: 60, smart: 24 };
+// CAL_FAST=1: fewer games per level, for trying out designs quickly (not for the final numbers).
+const FAST = !!process.env.CAL_FAST;
+const RUNS: Record<Bot, number> = FAST ? { kid: 20, smart: 8 } : { kid: 60, smart: 24 };
+/**
+ * Levels 76 and up (generated, for the older kids) are sized for a player who plays to the goal:
+ * the smart bot's 90th-percentile need, times a factor for the level's (random) difficulty.
+ */
+const GENERATED_FROM = 76;
+const SMART_FACTOR: Record<Tier, number> = { gentle: 2, medium: 1.6, hard: 1.35, expert: 1.15 };
+/** Generated levels get at least this many moves. */
+const MIN_GENERATED = 18;
+/** Generated levels needing more moves than this get flagged in the report (too long for kids). */
+const LONG = 45;
 const CAP = 70; // moves allowed while measuring how many a goal takes
 
 /** Share of kid-bot games the move limit should be enough for, by tier. */
@@ -74,8 +87,28 @@ function progress(before: LevelRun, after: LevelRun): number {
   const have = (r: LevelRun) => goalItems(r).reduce((s, g) => s + g.have, 0);
   // Lost toys: a player who knows the goal clears under them, so getting them lower counts too.
   const toyDepth = (r: LevelRun) => r.state.board.cells.reduce((sum, row, i) => sum + row.filter((p) => p?.toy).length * (i + 1), 0);
+  // Crabs: each step closer to a rock pool helps. Cannons: each piece loaded helps.
+  const crabSteps = (r: LevelRun) => {
+    const b = r.state.board;
+    if (!b.dock) return 0;
+    const dist = dockDistance(b);
+    let sum = 0;
+    b.cells.forEach((row, i) => row.forEach((p, j) => p?.item === 'crab' && (sum += Number.isFinite(dist[i][j]) ? dist[i][j] : 0)));
+    return sum;
+  };
+  const loads = (r: LevelRun) => r.state.board.cells.flat().reduce((n, p) => n + (p?.item === 'cannon' ? (p.need ?? 0) : 0), 0);
+  // Booster-only items, piñatas, jellyfish, soap: knocking off a layer (or opening a safe) helps.
+  const WORN = ['castle', 'trunk', 'safe', 'pinata', 'jelly', 'soap'];
+  const wear = (r: LevelRun) =>
+    r.state.board.cells.flat().reduce((n, p) => n + (p?.item !== undefined && WORN.includes(p.item) ? p.hp + (p.locked ? 1 : 0) : 0), 0);
   // One row lower is worth a third of a goal item (a toy that reaches home counts as one).
-  return have(after) - have(before) + Math.max(0, toyDepth(after) - toyDepth(before)) * 0.34;
+  return (
+    have(after) - have(before) +
+    Math.max(0, toyDepth(after) - toyDepth(before)) * 0.34 +
+    Math.max(0, crabSteps(before) - crabSteps(after)) * 1 +
+    Math.max(0, loads(before) - loads(after)) * 0.1 +
+    Math.max(0, wear(before) - wear(after)) * 0.6
+  );
 }
 
 function chooseMove(bot: Bot, run: LevelRun, rng: Rng): Option | null {
@@ -92,7 +125,8 @@ function chooseMove(bot: Bot, run: LevelRun, rng: Rng): Option | null {
     const r = play(run, o, createRng(Math.floor(rng() * 1e9)));
     if (!r) continue;
     const after = applyLevelMove(run, r);
-    const value = progress(run, after) * 1000 + r.points + (goalMet(after) ? 1e6 : 0);
+    // Goal progress outweighs points (a big cascade shouldn't lure it away from a crab or a cannon).
+    const value = progress(run, after) * (run.level.id >= GENERATED_FROM ? 5000 : 1000) + r.points + (goalMet(after) ? 1e6 : 0);
     if (value > bestValue) {
       bestValue = value;
       best = o;
@@ -139,7 +173,7 @@ const roundDown = (n: number) => (n < 1000 ? Math.floor(n / 50) * 50 : Math.floo
 const roundTo = (n: number) => (n < 1000 ? Math.round(n / 50) * 50 : Math.round(n / 100) * 100);
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 
-test('calibrate levels', { timeout: 30 * 60_000 }, () => {
+test('calibrate levels', { timeout: 180 * 60_000 }, () => {
   const report: string[] = [
     '# Level calibration report',
     '',
@@ -152,9 +186,24 @@ test('calibrate levels', { timeout: 30 * 60_000 }, () => {
   ];
   const levels: LevelDef[] = [];
   const misses: string[] = [];
+  // LEVELS_FROM=76 re-tunes only levels 76 and up, keeping the rest of levels.json as it is.
+  const from = Number(process.env.LEVELS_FROM ?? 1);
+  // CAL_PART=1 with LEVELS_FROM/LEVELS_TO: tune just that range into tools/.cal/ (see tools/cal-merge.mjs),
+  // so several ranges can run side by side.
+  const to = Number(process.env.LEVELS_TO ?? DESIGNS.length);
+  const part = !!process.env.CAL_PART;
+  const warnings: string[] = [];
+  const kept = from > 1 ? (JSON.parse(readFileSync('src/levels/levels.json', 'utf8')) as LevelDef[]) : [];
 
   DESIGNS.forEach((d, i) => {
     const id = i + 1;
+    if (id > to || (part && id < from)) return;
+    if (id < from) {
+      const old = kept[i];
+      if (!old) throw new Error(`LEVELS_FROM=${from}, but levels.json has no level ${id}`);
+      levels.push(old);
+      return;
+    }
     const tier = d.tier as Tier;
     const base: LevelDef = {
       id,
@@ -166,6 +215,10 @@ test('calibrate levels', { timeout: 30 * 60_000 }, () => {
       stars: [1e9, 2e9],
       ...(d.items && { items: d.items }),
       ...(d.toys && { toys: d.toys }),
+      ...(d.jigsaw && { jigsaw: d.jigsaw }),
+      ...(d.flow && { flow: d.flow }),
+      ...(d.portals && { portals: d.portals }),
+      ...(d.pearls && { pearls: d.pearls }),
     };
 
     // Pass 1: how many moves does the goal take?
@@ -178,12 +231,15 @@ test('calibrate levels', { timeout: 30 * 60_000 }, () => {
     const smartNeeds = needed('smart');
     // Expert levels (lost toys, seaweed: ages 7+) are sized for a player who plays to the goal.
     // The smart bot plays close to perfectly, so real players get 30% more moves than it needs.
-    let moves =
-      tier === 'expert'
+    const generated = id >= GENERATED_FROM;
+    let moves = generated
+      ? Math.ceil(quantile(smartNeeds, 0.9) * SMART_FACTOR[tier]) + 1
+      : tier === 'expert'
         ? Math.ceil(quantile(smartNeeds, 0.9) * 1.3) + SPARE[tier]
         : Math.ceil(quantile(kidNeeds, KID_WIN[tier])) + SPARE[tier];
-    moves = Math.max(moves, Math.ceil(quantile(smartNeeds, SMART_WIN)), MIN_MOVES);
+    moves = Math.max(moves, Math.ceil(quantile(smartNeeds, SMART_WIN)), generated ? MIN_GENERATED : MIN_MOVES);
     if (!Number.isFinite(moves)) moves = CAP;
+    if (generated && moves > LONG) warnings.push(`level ${id} (${d.name}): ${moves} moves`);
 
     // Pass 2: with that move limit, what do scores look like (Captain's bonus included)?
     const withMoves: LevelDef = { ...base, moves };
@@ -197,8 +253,13 @@ test('calibrate levels', { timeout: 30 * 60_000 }, () => {
     // 3rd star: set from targets. A strong player (the smart bot) must reach it in at least
     // SMART_3STAR of their wins; on gentle levels a random player should get it about half the time.
     let s3 = lowQuantile(smartScores, 1 - SMART_3STAR[tier]);
-    if (tier === 'gentle') s3 = Math.min(s3, lowQuantile(kidScores, 1 - KID_3STAR_GENTLE));
-    let s2 = tier === 'expert' ? quantile(smartScores, 0.25) : quantile(kidScores, tier === 'gentle' ? 0.4 : 0.5);
+    if (tier === 'gentle' && !generated) s3 = Math.min(s3, lowQuantile(kidScores, 1 - KID_3STAR_GENTLE));
+    let s2 = tier === 'expert' || generated ? quantile(smartScores, 0.25) : quantile(kidScores, tier === 'gentle' ? 0.4 : 0.5);
+    if (smartScores.length === 0) {
+      warnings.push(`level ${id} (${d.name}): the smart bot never won`);
+      s2 = 1000;
+      s3 = 2000;
+    }
     const floor = d.goal.type === 'score' ? d.goal.score * 1.1 : 0;
     s2 = Math.max(s2, floor);
     // Keep the 3rd star clearly above the 2nd, lowering the 2nd if needed.
@@ -224,8 +285,18 @@ test('calibrate levels', { timeout: 30 * 60_000 }, () => {
     console.log(report.at(-1));
   });
 
+  if (warnings.length) {
+    console.log(`\nWARNINGS\n${warnings.join('\n')}`);
+    report.push('', '## Warnings', '', ...warnings.map((w) => `- ${w}`));
+  }
+  if (part) {
+    mkdirSync('tools/.cal', { recursive: true });
+    const rows = report.filter((line) => /^\| \d+ \|/.test(line));
+    writeFileSync(`tools/.cal/part-${String(from).padStart(3, '0')}.json`, JSON.stringify({ levels, rows, warnings, misses }));
+    return;
+  }
   parseLevels(levels); // same checks the game runs
-  const json = levels.map(({ id, name, moves, shape, pieces, goal, stars, items, toys }) => ({
+  const json = levels.map(({ id, name, moves, shape, pieces, goal, stars, items, toys, jigsaw, flow, portals, pearls }) => ({
     id,
     name,
     moves,
@@ -235,8 +306,20 @@ test('calibrate levels', { timeout: 30 * 60_000 }, () => {
     stars,
     ...(items && { items }),
     ...(toys && { toys }),
+    ...(jigsaw && { jigsaw }),
+    ...(flow && { flow }),
+    ...(portals && { portals }),
+    ...(pearls && { pearls }),
   }));
   writeFileSync('src/levels/levels.json', JSON.stringify(json, null, 2) + '\n');
+  if (from > 1) {
+    // Keep the earlier levels' rows from the last full run.
+    const oldRows = readFileSync('tools/calibration-report.md', 'utf8')
+      .split('\n')
+      .filter((line) => /^\| \d+ \|/.test(line) && Number(line.split('|')[1]) < from);
+    const header = report.findIndex((line) => line.startsWith('|---'));
+    report.splice(header + 1, 0, ...oldRows);
+  }
   writeFileSync('tools/calibration-report.md', report.join('\n') + '\n');
   // Fail loudly so a later level change can't quietly make 3 stars out of reach again.
   if (misses.length) throw new Error(`3-star targets missed:\n${misses.join('\n')}`);

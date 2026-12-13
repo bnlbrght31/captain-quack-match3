@@ -1,5 +1,6 @@
 // Special item art, drawn as SVG in code (original artwork). 100×100 viewBox.
 import type { ItemKind } from '../engine';
+import { NEW_ITEM_NAMES, newGoalSvg } from './big-item-art';
 
 /** A toy crate: 1 layer cardboard with tape, 2 wooden planks, 3 wood tied with rope. */
 export function crateSvg(layers: number): string {
@@ -76,6 +77,8 @@ const PAINT_SVG = `<svg viewBox="0 0 100 100" aria-hidden="true">
 
 /** The item's picture for goals. */
 export function itemSvg(kind: ItemKind): string {
+  const newer = newGoalSvg(kind);
+  if (newer) return newer;
   if (kind === 'paint') return PAINT_SVG;
   if (kind === 'paintCan') return PAINT_CAN_SVG;
   if (kind === 'crate') return crateSvg(2);
@@ -93,6 +96,7 @@ export const ITEM_NAME: Record<ItemKind, string> = {
   seaweed: 'seaweed',
   paint: 'squares to paint',
   paintCan: 'paint cans',
+  ...(NEW_ITEM_NAMES as Record<Exclude<ItemKind, 'crate' | 'bubble' | 'sand' | 'toy' | 'seaweed' | 'paint' | 'paintCan'>, string>),
 };
 
 /** A little toy sailboat: falls like a piece, never matches. */

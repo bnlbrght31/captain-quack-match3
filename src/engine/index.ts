@@ -7,6 +7,7 @@ export * from './board';
 export * from './match';
 export * from './moves';
 export * from './gravity';
+export * from './flow';
 export * from './boosters';
 export * from './blast';
 export * from './combos';

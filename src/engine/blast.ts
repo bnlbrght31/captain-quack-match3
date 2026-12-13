@@ -1,6 +1,6 @@
-import { cloneBoard, isPlayable, playablePositions } from './board';
+import { canMatch, cloneBoard, isFixed, isPlayable, playablePositions } from './board';
 import { pick, type Rng } from './rng';
-import type { Board, BoosterPiece, ItemKind, Orientation, Piece, PieceType, Pos } from './types';
+import type { Board, BoosterPiece, ItemKind, ItemPiece, Orientation, Piece, PieceType, Pos, Prize } from './types';
 
 /** What a firing booster (or booster combo) does. */
 export type FireKind =
@@ -57,20 +57,196 @@ export interface BlastOptions {
   seaweedGrows?: boolean;
   /** Seaweed stops growing once this much is on the board. */
   seaweedLimit?: number;
+  /** Soap levels: after a move that misses every soap bar, each one slides a square, leaving suds. */
+  soapSlides?: boolean;
 }
 
-/** One hit on an item: a crate loses a layer (`left` = layers left), a bubble pops, sand washes away. */
+/**
+ * One hit on an item: a crate loses a layer (`left` = layers left), a bubble pops, sand washes
+ * away… A hit with `left === 0` counts toward the goal for its kind.
+ */
 export interface ItemHit {
   pos: Pos;
   item: ItemKind;
   left: number;
+  /** Newer items: hits (coins, gold bars, layers) the item has left afterwards. */
+  rest?: number;
+  /** The piece that now sits in the cell (a gift's or piñata's prize, a palm's coconut). */
+  becomes?: Piece;
+  /** Crabs and jellyfish: where the item moved to. */
+  to?: Pos;
 }
 
-/** Wash the sand under a cell (if any), recording the hit. */
+/** Who's hitting: a match next to the item, or a booster blast (some items only feel blasts). */
+export type HitBy = 'match' | 'blast';
+
+/** Wash the sand and suds under a cell (if any), recording the hits. */
 export function washSand(board: Board, pos: Pos, hits: ItemHit[]): void {
   if (board.sand?.[pos.row]?.[pos.col]) {
     board.sand[pos.row][pos.col] = false;
     hits.push({ pos: { ...pos }, item: 'sand', left: 0 });
+  }
+  if (board.suds?.[pos.row]?.[pos.col]) {
+    board.suds[pos.row][pos.col] = false;
+    hits.push({ pos: { ...pos }, item: 'suds', left: 0 });
+  }
+}
+
+/** Place the puzzle piece on a square (a blast places any; a match only its own character's). */
+export function placeJigsaw(board: Board, pos: Pos, hits: ItemHit[], type?: PieceType): void {
+  const want = board.jigsaw?.[pos.row]?.[pos.col];
+  if (!want || (type !== undefined && type !== want)) return;
+  board.jigsaw![pos.row][pos.col] = null;
+  hits.push({ pos: { ...pos }, item: 'jigsaw', left: 0 });
+}
+
+/** The piece a gift or piñata leaves behind. */
+function prizePiece(board: Board, prize: Prize | undefined): Piece {
+  if (prize && 'crate' in prize) return { id: board.nextId++, crate: prize.crate };
+  const b = prize ?? { booster: 'rocket' as const, orientation: 'horizontal' as const };
+  return { id: board.nextId++, booster: b.booster, ...(b.booster === 'rocket' && { orientation: b.orientation ?? 'horizontal' }) };
+}
+
+/** Steps from every playable square to the nearest rock pool (crab levels), ignoring pieces. */
+export function dockDistance(board: Board): number[][] {
+  const dist = board.cells.map((row) => row.map(() => Infinity));
+  const queue: Pos[] = [];
+  for (let row = 0; row < board.rows; row++) {
+    for (let col = 0; col < board.cols; col++) {
+      if (board.dock?.[row][col] && board.playable[row][col]) {
+        dist[row][col] = 0;
+        queue.push({ row, col });
+      }
+    }
+  }
+  for (let i = 0; i < queue.length; i++) {
+    const p = queue[i];
+    for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+      const n = { row: p.row + dr, col: p.col + dc };
+      if (!isPlayable(board, n) || dist[n.row][n.col] <= dist[p.row][p.col] + 1) continue;
+      dist[n.row][n.col] = dist[p.row][p.col] + 1;
+      queue.push(n);
+    }
+  }
+  return dist;
+}
+
+/** A crab takes one step toward the nearest rock pool, swapping with what's there (not past solid items). */
+function crabStep(board: Board, pos: Pos, crab: ItemPiece, hits: ItemHit[]): void {
+  const dist = dockDistance(board);
+  const here = dist[pos.row][pos.col];
+  let best: Pos | null = null;
+  for (const [dr, dc] of [[1, 0], [0, -1], [0, 1], [-1, 0]]) {
+    const n = { row: pos.row + dr, col: pos.col + dc };
+    if (!isPlayable(board, n) || !(dist[n.row][n.col] < here) || isFixed(board.cells[n.row][n.col])) continue;
+    if (!best || dist[n.row][n.col] < dist[best.row][best.col]) best = n;
+  }
+  if (!best) {
+    hits.push({ pos: { ...pos }, item: 'crabStep', left: 1 }); // stuck: it wiggles
+    return;
+  }
+  board.cells[pos.row][pos.col] = board.cells[best.row][best.col];
+  if (dist[best.row][best.col] === 0) {
+    board.cells[best.row][best.col] = null; // home!
+    hits.push({ pos: { ...pos }, item: 'crab', left: 0, to: best });
+  } else {
+    board.cells[best.row][best.col] = crab;
+    hits.push({ pos: { ...pos }, item: 'crabStep', left: 1, to: best });
+  }
+}
+
+/** A stung jellyfish drifts off to a random square holding a plain piece (swapping places). */
+function jellyDrift(board: Board, pos: Pos, jelly: ItemPiece, rng: Rng | undefined): Pos | undefined {
+  if (!rng) return undefined;
+  const spots = playablePositions(board).filter(
+    (p) => (Math.abs(p.row - pos.row) + Math.abs(p.col - pos.col) > 1) && canMatch(board.cells[p.row][p.col]),
+  );
+  if (spots.length === 0) return undefined;
+  const to = pick(rng, spots);
+  board.cells[pos.row][pos.col] = board.cells[to.row][to.col];
+  board.cells[to.row][to.col] = jelly;
+  return to;
+}
+
+/** Hit one of the newer items. Returns true (the item takes the hit; nothing is cleared there). */
+function hitBigItem(board: Board, pos: Pos, piece: ItemPiece, hits: ItemHit[], by: HitBy, rng?: Rng): true {
+  const at = { ...pos };
+  const set = (p: Piece | null) => (board.cells[pos.row][pos.col] = p);
+  const wear = (kind: ItemKind) => {
+    const hp = piece.hp - 1;
+    set(hp > 0 ? { ...piece, hp } : null);
+    hits.push({ pos: at, item: kind, left: hp, rest: hp });
+  };
+  switch (piece.item) {
+    case 'chest': {
+      const hp = piece.hp - 1;
+      set(hp > 0 ? { ...piece, hp } : null);
+      hits.push({ pos: at, item: 'coin', left: 0, rest: hp });
+      return true;
+    }
+    case 'castle':
+    case 'trunk':
+      if (by === 'blast') wear(piece.item);
+      return true;
+    case 'safe': {
+      if (piece.locked) {
+        if (by === 'blast') {
+          set({ ...piece, locked: false });
+          hits.push({ pos: at, item: 'safe', left: 1, rest: piece.hp });
+        }
+        return true;
+      }
+      const hp = piece.hp - 1;
+      set(hp > 0 ? { ...piece, hp } : null);
+      hits.push({ pos: at, item: 'gold', left: 0, rest: hp });
+      return true;
+    }
+    case 'gift': {
+      const prize = prizePiece(board, piece.prize);
+      set(prize);
+      hits.push({ pos: at, item: 'gift', left: 0, becomes: prize });
+      return true;
+    }
+    case 'pinata': {
+      const hp = piece.hp - 1;
+      if (hp > 0) {
+        set({ ...piece, hp });
+        hits.push({ pos: at, item: 'pinata', left: hp, rest: hp });
+      } else {
+        const prize = prizePiece(board, piece.prize);
+        set(prize);
+        hits.push({ pos: at, item: 'pinata', left: 0, rest: 0, becomes: prize });
+      }
+      return true;
+    }
+    case 'palm': {
+      const coconut: Piece = { id: board.nextId++, toy: true, look: 'coconut' };
+      set(coconut);
+      hits.push({ pos: at, item: 'leaves', left: 0, becomes: coconut });
+      return true;
+    }
+    case 'crab':
+      crabStep(board, pos, piece, hits);
+      return true;
+    case 'jelly': {
+      const hp = piece.hp - 1;
+      if (hp <= 0) {
+        set(null);
+        hits.push({ pos: at, item: 'jelly', left: 0, rest: 0 });
+        return true;
+      }
+      const moved = { ...piece, hp };
+      set(moved);
+      const to = jellyDrift(board, pos, moved, rng);
+      hits.push({ pos: at, item: 'jelly', left: hp, rest: hp, ...(to && { to }) });
+      return true;
+    }
+    case 'soap':
+      wear('soap');
+      return true;
+    case 'cannon':
+    case 'clam':
+      return true; // can't be hurt
   }
 }
 
@@ -95,6 +271,19 @@ function burstPaintCan(board: Board, pos: Pos, hits: ItemHit[]): void {
   for (let row = 0; row < board.rows; row++) if (row !== pos.row) paintSquare(board, { row, col: pos.col }, hits);
 }
 
+/** Cannons count every cleared piece of the character they're loaded with. */
+export function chargeCannons(board: Board, cleared: { piece: Piece }[]): void {
+  if (cleared.length === 0) return;
+  for (let row = 0; row < board.rows; row++) {
+    for (let col = 0; col < board.cols; col++) {
+      const p = board.cells[row][col];
+      if (p?.item !== 'cannon' || !p.ammo || (p.need ?? 0) <= 0) continue;
+      const n = cleared.filter((c) => c.piece.type === p.ammo).length;
+      if (n > 0) board.cells[row][col] = { ...p, need: Math.max(0, (p.need ?? 0) - n) };
+    }
+  }
+}
+
 /** Whether any of these squares is painted. */
 export function touchesPaint(board: Board, cells: Pos[]): boolean {
   return !!board.paint && cells.some((p) => board.paint![p.row]?.[p.col]);
@@ -104,9 +293,10 @@ export function touchesPaint(board: Board, cells: Pos[]): boolean {
  * Hit whatever item is in a cell. Returns true if the cell held an item (crate or bubble),
  * in which case nothing is cleared there by this hit.
  */
-export function hitItem(board: Board, pos: Pos, hits: ItemHit[]): boolean {
+export function hitItem(board: Board, pos: Pos, hits: ItemHit[], by: HitBy = 'match', rng?: Rng): boolean {
   const piece = board.cells[pos.row][pos.col];
   if (!piece) return false;
+  if (piece.item !== undefined) return hitBigItem(board, pos, piece, hits, by, rng);
   if (piece.crate !== undefined) {
     const left = piece.crate - 1;
     board.cells[pos.row][pos.col] = left > 0 ? { ...piece, crate: left } : null;
@@ -176,6 +366,28 @@ export function mostCommonType(board: Board, skip?: (pos: Pos) => boolean): Piec
 
 const key = (p: Pos, cols: number) => p.row * cols + p.col;
 
+/** Which item each newer goal needs hit. */
+const GOAL_ITEM: Partial<Record<ItemKind, ItemPiece['item']>> = {
+  coin: 'chest', castle: 'castle', gold: 'safe', trunk: 'trunk', gift: 'gift', pinata: 'pinata',
+  coconut: 'palm', crab: 'crab', jelly: 'jelly', soap: 'soap',
+};
+
+/** Whether a helicopter flying to this cell helps with the goal items still needed. */
+function wantedCell(work: Board, p: Pos, items: readonly ItemKind[]): boolean {
+  const piece = work.cells[p.row][p.col];
+  const floor = (layer: boolean[][] | undefined) => !!layer?.[p.row][p.col] && !!piece?.type;
+  return (
+    (items.includes('crate') && piece?.crate !== undefined) ||
+    (items.includes('bubble') && !!piece?.bubble) ||
+    (items.includes('seaweed') && !!piece?.seaweed) ||
+    (items.includes('sand') && floor(work.sand)) ||
+    (items.includes('suds') && floor(work.suds)) ||
+    (items.includes('jigsaw') && !!work.jigsaw?.[p.row][p.col] && !!piece?.type) ||
+    (items.includes('paint') && (!!piece?.paintCan || (!!piece?.type && !!work.paint && !work.paint[p.row][p.col]))) ||
+    (piece?.item !== undefined && items.some((k) => GOAL_ITEM[k] === piece.item))
+  );
+}
+
 function square(board: Board, center: Pos, radius: number): Pos[] {
   const out: Pos[] = [];
   for (let row = center.row - radius; row <= center.row + radius; row++) {
@@ -237,9 +449,15 @@ export function runBlast(
     const piece = work.cells[pos.row][pos.col];
     if (!piece || removed.has(key(pos, work.cols))) return null;
     removed.add(key(pos, work.cols));
-    if (hitItem(work, pos, hits)) return null;
+    const before = hits.length;
+    if (hitItem(work, pos, hits, 'blast', rng)) {
+      // A crab or jellyfish that moved isn't hit again by this blast.
+      for (const h of hits.slice(before)) if (h.to) removed.add(key(h.to, work.cols));
+      return null;
+    }
     work.cells[pos.row][pos.col] = null;
     washSand(work, pos, hits);
+    placeJigsaw(work, pos, hits);
     const c = { piece, pos: { ...pos } };
     cleared.push(c);
     return c;
@@ -262,14 +480,7 @@ export function runBlast(
     const itemCells = items.length
       ? playablePositions(work).filter((p) => {
           if (reserved.has(key(p, work.cols))) return false;
-          const piece = work.cells[p.row][p.col];
-          return (
-            (items.includes('crate') && piece?.crate !== undefined) ||
-            (items.includes('bubble') && !!piece?.bubble) ||
-            (items.includes('seaweed') && !!piece?.seaweed) ||
-            (items.includes('sand') && !!work.sand?.[p.row][p.col] && !!piece?.type) ||
-            (items.includes('paint') && (!!piece?.paintCan || (!!piece?.type && !!work.paint && !work.paint[p.row][p.col])))
-          );
+          return wantedCell(work, p, items);
         })
       : [];
     const wanted = itemCells.length ? itemCells : goals ? standing.filter((p) => goals.includes(work.cells[p.row][p.col]!.type!)) : [];
@@ -369,6 +580,8 @@ export function runBlast(
     waves.push(wave);
     queue = next;
   }
+
+  chargeCannons(work, cleared);
 
   // Anything consumed but not tied to a firing origin (e.g. the second booster of a combo)
   // still counts as cleared; attach it to the first event so the renderer pops it.

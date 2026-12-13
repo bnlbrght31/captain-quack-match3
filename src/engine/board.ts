@@ -1,5 +1,6 @@
 import {
   PIECE_TYPES,
+  type BigItem,
   type Board,
   type BoosterKind,
   type BoosterPiece,
@@ -41,9 +42,14 @@ export function isBooster(p: Piece | null | undefined): p is BoosterPiece {
   return !!p && p.booster !== undefined;
 }
 
-/** Crates, bubbled pieces, seaweed and paint cans stay put: they never fall, swap or get shuffled. */
+/** Crates, bubbled pieces, seaweed, paint cans and the newer items stay put: they never fall, swap or get shuffled. */
 export function isFixed(p: Piece | null | undefined): boolean {
-  return !!p && (p.crate !== undefined || p.bubble === true || p.seaweed === true || p.paintCan === true);
+  return !!p && (p.crate !== undefined || p.bubble === true || p.seaweed === true || p.paintCan === true || p.item !== undefined);
+}
+
+/** Things a match next to them can hit (crates, bubbles, seaweed, paint cans, the newer items). */
+export function isHittable(p: Piece | null | undefined): boolean {
+  return !!p && (p.crate !== undefined || !!p.bubble || !!p.seaweed || !!p.paintCan || p.item !== undefined);
 }
 
 /** A piece that can match: a character not inside a bubble. */
@@ -54,9 +60,29 @@ export function canMatch(p: Piece | null | undefined): boolean {
 /** Whether a board has any items (crates, bubbles, sand). Boards without them keep the classic rules. */
 export function hasItems(board: Board): boolean {
   if (board.sand?.some((row) => row.some(Boolean))) return true;
-  if (board.paint) return true;
+  if (board.paint || board.suds || board.dock || board.jigsaw || board.flow || board.portals) return true;
   return board.cells.some((row) => row.some((p) => isFixed(p)));
 }
+
+/** parseBoard letters for the newer items, with test-friendly defaults. */
+const BIG_CHARS: Record<string, Omit<Extract<Piece, { item: BigItem }>, 'id'>> = {
+  h: { item: 'chest', hp: 3 },
+  k: { item: 'castle', hp: 1 },
+  K: { item: 'castle', hp: 2 },
+  v: { item: 'safe', hp: 3, locked: true },
+  u: { item: 'trunk', hp: 2 },
+  x: { item: 'gift', hp: 1, prize: { booster: 'rocket', orientation: 'horizontal' } },
+  y: { item: 'pinata', hp: 3, prize: { booster: 'bomb' } },
+  l: { item: 'palm', hp: 1 },
+  o: { item: 'cannon', hp: 1, ammo: 'captain', need: 3 },
+  r: { item: 'crab', hp: 1 },
+  j: { item: 'jelly', hp: 3 },
+  a: { item: 'soap', hp: 2 },
+  q: { item: 'clam', hp: 1 },
+};
+const ITEM_CHAR = Object.fromEntries(
+  Object.entries(BIG_CHARS).filter(([ch]) => ch !== 'K').map(([ch, v]) => [v.item, ch]),
+) as Record<BigItem, string>;
 
 const BLOCKED_CHAR = '#';
 const EMPTY_CHAR = '.';
@@ -72,6 +98,12 @@ export function cloneBoard(board: Board): Board {
     ...(board.sand && { sand: board.sand.map((row) => [...row]) }),
     ...(board.paint && { paint: board.paint.map((row) => [...row]) }),
     ...(board.toysToSpawn !== undefined && { toysToSpawn: board.toysToSpawn }),
+    ...(board.suds && { suds: board.suds.map((row) => [...row]) }),
+    ...(board.dock && { dock: board.dock.map((row) => [...row]) }),
+    ...(board.jigsaw && { jigsaw: board.jigsaw.map((row) => [...row]) }),
+    ...(board.flow && { flow: board.flow }),
+    ...(board.portals && { portals: board.portals.map((p) => ({ from: { ...p.from }, to: { ...p.to } })) }),
+    ...(board.pearlsToSpawn !== undefined && { pearlsToSpawn: board.pearlsToSpawn }),
   };
 }
 
@@ -143,9 +175,19 @@ export function emptyBoard(shape: BoardShape): Board {
  * `t` a lost toy; `g` seaweed; `p` a paint can.
  * `sand` (optional): rows of `s` (sand) and `.` (none), same size.
  * `paint` (optional, makes it a paint board): rows of `p` (painted) and `.` (not yet), same size.
+ * Newer items: `h` chest (3 coins), `k`/`K` sandcastle (1/2 layers), `v` safe (locked, 3 gold),
+ * `u` trunk (2), `x` gift (a horizontal rocket inside), `y` piñata (3 hits, a bomb inside),
+ * `l` palm, `o` cannon (loaded with captains, needs 3), `r` crab, `j` jellyfish (3), `a` soap (2),
+ * `q` clam. `layers` (optional): `suds` and `dock` rows of `x`/`.`, `jigsaw` rows of piece letters.
  * Piece ids are assigned 1, 2, 3… in row-major order.
  */
-export function parseBoard(lines: string[], pieceTypes: readonly PieceType[] = PIECE_TYPES, sand?: string[], paint?: string[]): Board {
+export function parseBoard(
+  lines: string[],
+  pieceTypes: readonly PieceType[] = PIECE_TYPES,
+  sand?: string[],
+  paint?: string[],
+  layers: { suds?: string[]; dock?: string[]; jigsaw?: string[] } = {},
+): Board {
   const grid = lines.map((line) => line.replace(/\s+/g, ''));
   if (grid.length === 0) throw new Error('parseBoard needs at least one row');
   const cols = grid[0].length;
@@ -185,6 +227,11 @@ export function parseBoard(lines: string[], pieceTypes: readonly PieceType[] = P
         board.cells[r][c] = { id: board.nextId++, paintCan: true };
         return;
       }
+      const big = BIG_CHARS[ch];
+      if (big) {
+        board.cells[r][c] = { id: board.nextId++, ...big };
+        return;
+      }
       const bubbled = LETTER_TO_PIECE[ch.toUpperCase()] && ch !== ch.toUpperCase();
       const type = LETTER_TO_PIECE[ch.toUpperCase()];
       if (!type) throw new Error(`Unknown piece letter '${ch}' at (${r}, ${c})`);
@@ -193,6 +240,10 @@ export function parseBoard(lines: string[], pieceTypes: readonly PieceType[] = P
   );
   if (sand) board.sand = sand.map((row) => [...row.replace(/\s+/g, '')].map((ch) => ch === 's'));
   if (paint) board.paint = paint.map((row) => [...row.replace(/\s+/g, '')].map((ch) => ch === 'p'));
+  const marks = (rows: string[]) => rows.map((row) => [...row.replace(/\s+/g, '')].map((ch) => ch === 'x'));
+  if (layers.suds) board.suds = marks(layers.suds);
+  if (layers.dock) board.dock = marks(layers.dock);
+  if (layers.jigsaw) board.jigsaw = layers.jigsaw.map((row) => [...row.replace(/\s+/g, '')].map((ch) => LETTER_TO_PIECE[ch] ?? null));
   return board;
 }
 
@@ -208,6 +259,7 @@ export function boardToString(board: Board): string {
           if (piece.toy) return 't';
           if (piece.seaweed) return 'g';
           if (piece.paintCan) return 'p';
+          if (piece.item) return piece.item === 'castle' && piece.hp >= 2 ? 'K' : ITEM_CHAR[piece.item];
           if (piece.booster) return boosterChar(piece);
           return piece.bubble ? PIECE_LETTERS[piece.type].toLowerCase() : PIECE_LETTERS[piece.type];
         })

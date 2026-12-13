@@ -7,3 +7,6 @@ __pycache__
 # Local only: the spec has family details, so it stays out of the public repo.
 SPEC.md
 .original-history.bundle
+
+# level calibration scratch (tools/cal-merge.mjs)
+tools/.cal/

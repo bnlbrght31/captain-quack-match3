@@ -315,6 +315,11 @@ export class GameController {
       await this.view.growSeaweed(result.grew.pos, result.grew.piece);
     }
 
+    if (result.slid?.length) {
+      this.sfx.bubble();
+      await this.view.slideSoap(result.slid);
+    }
+
     this.state = result.state;
     this.view.sync(this.state.board);
     this.hud.setScore(this.state.score);
@@ -359,10 +364,12 @@ export class GameController {
   private async playHits(step: CascadeStep): Promise<void> {
     const hits = step.hits ?? [];
     if (hits.length === 0) return;
-    if (hits.some((h) => h.item === 'crate')) this.sfx.knock(hits.some((h) => h.item === 'crate' && h.left === 0));
-    if (hits.some((h) => h.item === 'bubble')) this.sfx.bubble();
-    if (hits.some((h) => h.item === 'sand' || h.item === 'seaweed' || h.item === 'paint' || h.item === 'paintCan')) this.sfx.splash();
-    if (hits.some((h) => h.item === 'toy')) this.sfx.toyHome();
+    const any = (...kinds: string[]) => hits.some((h) => kinds.includes(h.item));
+    if (any('crate', 'castle', 'trunk', 'safe', 'crabStep')) this.sfx.knock(hits.some((h) => h.left === 0 && ['crate', 'castle', 'trunk'].includes(h.item)));
+    if (any('bubble', 'jelly', 'soap', 'suds')) this.sfx.bubble();
+    if (any('sand', 'seaweed', 'paint', 'paintCan', 'leaves', 'jigsaw')) this.sfx.splash();
+    if (any('toy', 'coconut', 'pearl', 'crab', 'coin', 'gold')) this.sfx.toyHome();
+    if (any('gift', 'pinata', 'cannon')) this.sfx.boosterMade();
     await this.view.hitItems(hits);
   }
 

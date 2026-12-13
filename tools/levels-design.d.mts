@@ -8,4 +8,8 @@ export declare const DESIGNS: {
   goal: Goal;
   items?: string[];
   toys?: number;
+  jigsaw?: string[];
+  flow?: 'up' | 'left' | 'right';
+  portals?: [[number, number], [number, number]][];
+  pearls?: number;
 }[];

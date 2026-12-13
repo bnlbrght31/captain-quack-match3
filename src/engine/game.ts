@@ -4,6 +4,7 @@ import { blastStep, resolveCascades, type CascadeStep } from './cascade';
 import { planCombo, type ComboKind, type Conversion } from './combos';
 import { ENGINE_CONFIG } from './config';
 import { createBoard, type NewBoardOptions } from './generate';
+import { findMatches } from './match';
 import { checkSwap, hasValidMove, swapPieces, type SwapRejection } from './moves';
 import { shuffleInPlace, type Rng } from './rng';
 import { shuffleBoard, type ShuffleResult } from './shuffle';
@@ -44,6 +45,9 @@ export type MoveResult =
       fanned?: Board;
       /** Seaweed levels: where seaweed grew after this move (it missed every seaweed). */
       grew?: { pos: Pos; piece: Piece };
+      /** Soap levels: soap bars that slid after this move, and how many new squares got suds. */
+      slid?: { id: number; from: Pos; to: Pos }[];
+      sudsAdded?: number;
     };
 
 /** Settle the board after step 1, shuffle if stuck, and build the result. */
@@ -94,7 +98,7 @@ export function makeMove(state: GameState, a: Pos, b: Pos, rng: Rng, options: Mo
     // The moving booster (from a) lands on b: the combo is centered there.
     const plan = planCombo(swapped, b, a, pa, pb, rng);
     const first = blastStep(plan.board, plan.activations, plan.consumed, rng, options, plan.conversions);
-    return growAfter(finish(state, swapped, plan.combo, first, first.board, rng, []), rng, options);
+    return afterMove(finish(state, swapped, plan.combo, first, first.board, rng, []), rng, options);
   }
 
   const booster = isBooster(pa) ? pa : isBooster(pb) ? pb : null;
@@ -104,10 +108,10 @@ export function makeMove(state: GameState, a: Pos, b: Pos, rng: Rng, options: Mo
     const other = booster === pa ? pb : pa;
     const act = activationFor(booster, landed, other.type ?? null);
     const first = blastStep(swapped, [act], [landed], rng, options);
-    return growAfter(finish(state, swapped, null, first, first.board, rng, []), rng, options);
+    return afterMove(finish(state, swapped, null, first, first.board, rng, []), rng, options);
   }
 
-  return growAfter(finish(state, swapped, null, null, swapped, rng, [a, b]), rng, options);
+  return afterMove(finish(state, swapped, null, null, swapped, rng, [a, b]), rng, options);
 }
 
 /** Tap a booster to fire it where it stands. Uses a move. */
@@ -116,7 +120,7 @@ export function tapBooster(state: GameState, pos: Pos, rng: Rng, options: MoveOp
   if (!piece) return { accepted: false, reason: 'no-piece', state };
   if (!piece.booster) return { accepted: false, reason: 'not-booster', state };
   const first = blastStep(state.board, [activationFor(piece, pos)], [pos], rng, options);
-  return growAfter(finish(state, state.board, null, first, first.board, rng, []), rng, options);
+  return afterMove(finish(state, state.board, null, first, first.board, rng, []), rng, options);
 }
 
 /**
@@ -141,6 +145,55 @@ export function growSeaweed(board: Board, rng: Rng): { board: Board; pos: Pos; p
     if (hasValidMove(next)) return { board: next, pos, piece };
   }
   return null;
+}
+
+/** What happens after a move settles: seaweed grows, soap slides. */
+function afterMove(result: Extract<MoveResult, { accepted: true }>, rng: Rng, options: MoveOptions): Extract<MoveResult, { accepted: true }> {
+  return slideAfter(growAfter(result, rng, options), rng, options);
+}
+
+/**
+ * Soap bars that weren't hit this move each slide onto a neighboring character (swapping places),
+ * leaving suds on the square they left. A slide that would leave no move doesn't happen.
+ */
+export function slideSoap(board: Board, rng: Rng): { board: Board; slid: { id: number; from: Pos; to: Pos }[]; sudsAdded: number } {
+  let next = board;
+  const slid: { id: number; from: Pos; to: Pos }[] = [];
+  let sudsAdded = 0;
+  const soaps: Pos[] = [];
+  for (let row = 0; row < board.rows; row++) for (let col = 0; col < board.cols; col++) if (board.cells[row][col]?.item === 'soap') soaps.push({ row, col });
+  for (const from of soaps) {
+    const spots = shuffleInPlace(
+      rng,
+      [[-1, 0], [1, 0], [0, -1], [0, 1]]
+        .map(([dr, dc]) => ({ row: from.row + dr, col: from.col + dc }))
+        .filter((p) => isPlayable(next, p) && canMatch(next.cells[p.row][p.col])),
+    );
+    for (const to of spots) {
+      const trial = cloneBoard(next);
+      const soap = trial.cells[from.row][from.col]!;
+      trial.cells[from.row][from.col] = trial.cells[to.row][to.col];
+      trial.cells[to.row][to.col] = soap;
+      if (findMatches(trial).length > 0 || !hasValidMove(trial)) continue;
+      trial.suds ??= trial.cells.map((row) => row.map(() => false));
+      if (!trial.suds[from.row][from.col]) {
+        trial.suds[from.row][from.col] = true;
+        sudsAdded++;
+      }
+      next = trial;
+      slid.push({ id: soap.id, from, to });
+      break;
+    }
+  }
+  return { board: next, slid, sudsAdded };
+}
+
+function slideAfter(result: Extract<MoveResult, { accepted: true }>, rng: Rng, options: MoveOptions): Extract<MoveResult, { accepted: true }> {
+  if (!options.soapSlides) return result;
+  if (result.steps.some((st) => st.hits.some((h) => h.item === 'soap'))) return result;
+  const s = slideSoap(result.state.board, rng);
+  if (s.slid.length === 0) return result;
+  return { ...result, state: { ...result.state, board: s.board }, slid: s.slid, sudsAdded: s.sudsAdded };
 }
 
 function growAfter(result: Extract<MoveResult, { accepted: true }>, rng: Rng, options: MoveOptions): Extract<MoveResult, { accepted: true }> {

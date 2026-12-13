@@ -1,5 +1,6 @@
 import { cloneBoard, isFixed } from './board';
 import { ENGINE_CONFIG } from './config';
+import { fromFlow, toFlow } from './flow';
 import { pick, type Rng } from './rng';
 import type { Board, Piece, Pos } from './types';
 
@@ -7,6 +8,8 @@ export interface Fall {
   id: number;
   from: Pos;
   to: Pos;
+  /** Whirlpool levels: the piece went in at `via[0]` and came out at `via[1]` on its way. */
+  via?: [Pos, Pos];
 }
 
 /**
@@ -47,6 +50,8 @@ export interface Spawn {
    * so the renderer can stack new pieces above each column and drop them in together.
    */
   fromRow: number;
+  /** Exactly where it comes in from (off the board's edge, or a clam), in board coordinates. */
+  from: Pos;
 }
 
 /** Fill every empty playable cell with a new random piece from the board's piece set. */
@@ -62,7 +67,7 @@ export function refill(board: Board, rng: Rng): { board: Board; spawns: Spawn[] 
     emptyRows.forEach((row, i) => {
       const piece = newRefillPiece(next, rng);
       next.cells[row][col] = piece;
-      spawns.push({ piece, pos: { row, col }, fromRow: i - emptyRows.length });
+      spawns.push({ piece, pos: { row, col }, fromRow: i - emptyRows.length, from: { row: i - emptyRows.length, col } });
     });
   }
   return { board: next, spawns };
@@ -74,7 +79,28 @@ export function refill(board: Board, rng: Rng): { board: Board; spawns: Spawn[] 
  * fill by pieces sliding in diagonally from the next column (see settleWithItems).
  */
 export function dropAndRefill(board: Board, rng: Rng): { board: Board; falls: Fall[]; spawns: Spawn[] } {
-  if (!board.cells.some((row) => row.some((p) => isFixed(p)))) {
+  if (board.flow && board.flow !== 'down') {
+    // Currents: turn the board so the flow points down, settle it, and turn it back.
+    const flow = board.flow;
+    const turned = dropAndRefillDown(toFlow(board, flow), rng);
+    const back = (p: Pos) => fromFlow(p, flow, board.rows, board.cols);
+    return {
+      board: fromFlowBoard(turned.board, flow, board),
+      falls: turned.falls.map((f) => ({ ...f, from: back(f.from), to: back(f.to), ...(f.via && { via: [back(f.via[0]), back(f.via[1])] as [Pos, Pos] }) })),
+      spawns: turned.spawns.map((s) => ({ ...s, pos: back(s.pos), from: back(s.from) })),
+    };
+  }
+  return dropAndRefillDown(board, rng);
+}
+
+/** Turn a settled board back from flow-down coordinates. */
+function fromFlowBoard(turned: Board, flow: 'up' | 'left' | 'right', original: Board): Board {
+  const back = toFlow(turned, flow, true);
+  return { ...back, flow: original.flow };
+}
+
+function dropAndRefillDown(board: Board, rng: Rng): { board: Board; falls: Fall[]; spawns: Spawn[] } {
+  if (!board.portals?.length && !board.cells.some((row) => row.some((p) => isFixed(p)))) {
     const dropped = applyGravity(board);
     const refilled = refill(dropped.board, rng);
     return { board: refilled.board, falls: dropped.falls, spawns: refilled.spawns };
@@ -101,7 +127,11 @@ function hasSky(board: Board, row: number, col: number): boolean {
 export function settleWithItems(board: Board, rng: Rng): { board: Board; falls: Fall[]; spawns: Spawn[] } {
   const next = cloneBoard(board);
   const start = new Map<number, Pos>(); // piece id → where it was before this settle
-  const spawned = new Map<number, { piece: Piece; col: number; order: number }>();
+  const spawned = new Map<number, { piece: Piece; col: number; order: number; from?: Pos }>();
+  const via = new Map<number, [Pos, Pos]>(); // piece id → the whirlpool it went through
+  const portals = next.portals ?? [];
+  const isExit = (r: number, c: number) => portals.some((p) => p.to.row === r && p.to.col === c);
+  let feedExits = false; // exits are fed by their whirlpool; the sky fills them only if that stalls
   const open = (r: number, c: number) => r >= 0 && r < next.rows && c >= 0 && c < next.cols && next.playable[r][c];
   const movable = (p: Piece | null) => !!p && !isFixed(p);
 
@@ -144,13 +174,46 @@ export function settleWithItems(board: Board, rng: Rng): { board: Board; falls: 
           break;
         }
       }
-      if (top < 0 || next.cells[top][col]) continue;
+      if (top < 0 || next.cells[top][col] || (isExit(top, col) && !feedExits)) continue;
       const piece = newRefillPiece(next, rng);
       next.cells[top][col] = piece;
       spawned.set(piece.id, { piece, col, order: spawned.size });
       made = true;
     }
+    // Clams feed the square right below them, now and then with a pearl.
+    for (let row = 0; row < next.rows - 1; row++) {
+      for (let col = 0; col < next.cols; col++) {
+        if (next.cells[row][col]?.item !== 'clam' || !open(row + 1, col) || next.cells[row + 1][col]) continue;
+        const piece = newClamPiece(next, rng);
+        next.cells[row + 1][col] = piece;
+        spawned.set(piece.id, { piece, col, order: spawned.size, from: { row, col } });
+        made = true;
+      }
+    }
     return made;
+  };
+
+  // A piece resting in a whirlpool is pulled through to its exit, if the exit is empty.
+  const throughPortals = (): boolean => {
+    let moved = false;
+    for (const portal of portals) {
+      const { from, to } = portal;
+      const p = next.cells[from.row][from.col];
+      if (!movable(p) || next.cells[to.row][to.col] || !open(to.row, to.col)) continue;
+      // Only once it can't fall any further down its own column.
+      let canFall = false;
+      for (let r = from.row + 1; r < next.rows; r++) {
+        if (!next.playable[r][from.col]) continue;
+        canFall = !next.cells[r][from.col];
+        break;
+      }
+      if (canFall) continue;
+      next.cells[to.row][to.col] = p;
+      next.cells[from.row][from.col] = null;
+      via.set(p!.id, [{ ...from }, { ...to }]);
+      moved = true;
+    }
+    return moved;
   };
 
   const slideDiagonal = (): boolean => {
@@ -177,8 +240,13 @@ export function settleWithItems(board: Board, rng: Rng): { board: Board; falls: 
 
   for (let guard = 0; guard < 2000; guard++) {
     if (fallStraight()) continue;
+    if (throughPortals()) continue;
     if (spawnInSky()) continue;
     if (slideDiagonal()) continue;
+    if (!feedExits && portals.some((p) => open(p.to.row, p.to.col) && !next.cells[p.to.row][p.to.col])) {
+      feedExits = true; // a whirlpool that can't feed its exit: let the sky fill it
+      continue;
+    }
     break;
   }
 
@@ -191,8 +259,9 @@ export function settleWithItems(board: Board, rng: Rng): { board: Board; falls: 
       const p = next.cells[row][col];
       if (!p) continue;
       const was = start.get(p.id);
-      if (was && (was.row !== row || was.col !== col)) falls.push({ id: p.id, from: was, to: { row, col } });
-      if (spawned.has(p.id)) perCol.set(col, (perCol.get(col) ?? 0) + 1);
+      const through = via.get(p.id);
+      if (was && (was.row !== row || was.col !== col)) falls.push({ id: p.id, from: was, to: { row, col }, ...(through && { via: through }) });
+      if (spawned.has(p.id) && !spawned.get(p.id)!.from) perCol.set(col, (perCol.get(col) ?? 0) + 1);
     }
   }
   // New pieces drop in from above their final column, stacked in the order they ended up.
@@ -201,12 +270,30 @@ export function settleWithItems(board: Board, rng: Rng): { board: Board; falls: 
     for (let col = 0; col < next.cols; col++) {
       const p = next.cells[row][col];
       if (!p || !spawned.has(p.id)) continue;
+      const clam = spawned.get(p.id)!.from;
+      if (clam) {
+        spawns.push({ piece: p, pos: { row, col }, fromRow: clam.row, from: clam });
+        continue;
+      }
       const i = seen.get(col) ?? 0;
       seen.set(col, i + 1);
-      spawns.push({ piece: p, pos: { row, col }, fromRow: i - (perCol.get(col) ?? 0) });
+      const fromRow = i - (perCol.get(col) ?? 0);
+      spawns.push({ piece: p, pos: { row, col }, fromRow, from: { row: fromRow, col } });
     }
   }
   return { board: next, falls, spawns };
+}
+
+/** A new piece from a clam: now and then a pearl (at most two on the board, while it has pearls to give). */
+export function newClamPiece(board: Board, rng: Rng): Piece {
+  if (board.pearlsToSpawn && board.pearlsToSpawn > 0 && rng() < ENGINE_CONFIG.pearlChance) {
+    const onBoard = board.cells.reduce((n, row) => n + row.filter((p) => p?.toy && p.look === 'pearl').length, 0);
+    if (onBoard < 2) {
+      board.pearlsToSpawn -= 1;
+      return { id: board.nextId++, toy: true, look: 'pearl' };
+    }
+  }
+  return { id: board.nextId++, type: pick(rng, board.pieceTypes) };
 }
 
 /**

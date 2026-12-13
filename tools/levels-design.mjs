@@ -3,6 +3,8 @@
 // src/levels/levels.json. Run: npm run levels
 //
 // Shapes: '.' playable, '#' blocked.
+import { generateSeas } from './levels-generate.mjs';
+
 const S = {
   six: ['......', '......', '......', '......', '......', '......'],
   seven: ['.......', '.......', '.......', '.......', '.......', '.......', '.......'],
@@ -24,7 +26,7 @@ const collect = (...pairs) => ({ type: 'collect', targets: pairs.map(([piece, co
 const score = (n) => ({ type: 'score', score: n });
 
 // tier sets how hard calibration makes the level (see calibrate.ts).
-export const DESIGNS = [
+const HAND_MADE = [
   // ---- 1–10: very gentle (4–5 kinds of piece, small boards) ----
   // The line-up rotates so every animal is on at least 6 of these boards and is a goal at least once.
   { name: 'Ahoy!', tier: 'gentle', shape: S.six, pieces: ['captain', 'cow', 'mono', 'bull'], goal: collect(['captain', 12]) },
@@ -254,3 +256,6 @@ export const DESIGNS = [
   { name: 'Grand Gallery', tier: 'expert', shape: S.full, pieces: 5, goal: items('paint', 'crate'),
     items: ['....p...', '.b....b.', '..1..1.p', '...p....', '....p...', '..1..1..', '.b..g.b.', '.p......'] },
 ];
+
+// ---- 76–300: fifteen more seas, generated (see tools/levels-generate.mjs) ----
+export const DESIGNS = [...HAND_MADE, ...generateSeas()];

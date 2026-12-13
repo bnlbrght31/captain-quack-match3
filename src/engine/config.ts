@@ -19,6 +19,8 @@ export const ENGINE_CONFIG = {
   pointsPerToy: 100,
   /** Chance a refill slot drops in a lost toy (while the level still has toys to send). */
   toyChance: 0.35,
+  /** Clam levels: chance a clam's new piece is a pearl (while it has pearls to give). */
+  pearlChance: 0.5,
 } as const;
 
 /** Cascade step 1 scores ×1, step 2 scores ×2, and so on. */

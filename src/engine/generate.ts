@@ -3,7 +3,7 @@ import { ENGINE_CONFIG } from './config';
 import { findMatches } from './match';
 import { hasValidMove } from './moves';
 import { pick, type Rng } from './rng';
-import type { Board, PieceType, Pos } from './types';
+import type { BigItem, Board, Flow, ItemPiece, Piece, PieceType, Portal, Pos } from './types';
 
 /** A fair board has no match sitting on it and at least one move the player can make. */
 export function isFairBoard(board: Board): boolean {
@@ -83,8 +83,48 @@ export interface BoardItems {
   /** Paint levels: the paint cans, and squares painted from the start. Either makes it a paint board. */
   paintCans?: Pos[];
   painted?: Pos[];
+  /** The newer solid items. Gifts, piñatas and cannons get their prize or ammo at random. */
+  big?: { pos: Pos; item: BigItem; hp?: number }[];
+  /** Crab levels: rock pools. Puzzle levels: the character each puzzle square needs. */
+  dock?: Pos[];
+  jigsaw?: { pos: Pos; type: PieceType }[];
+  /** Current levels: which way pieces fall. Whirlpool levels: the linked whirlpools. */
+  flow?: Flow;
+  portals?: Portal[];
+  /** Clam levels: pearls the clams will drop in all. */
+  pearls?: number;
   /** Lost toys still to drop in from the top during the level. */
   toysToSpawn?: number;
+}
+
+/** Layers each newer item starts with. */
+export const BIG_ITEM_HP: Record<BigItem, number> = {
+  chest: 3, castle: 1, safe: 3, trunk: 2, gift: 1, pinata: 3, palm: 1, cannon: 1, crab: 1, jelly: 3, soap: 2, clam: 1,
+};
+
+/** How many pieces a cannon needs before it fires. */
+export const CANNON_LOAD = 12;
+
+/** A newer item, with its prize (gifts, piñatas) or ammo (cannons) picked at random. */
+export function newBigItem(board: Board, item: BigItem, rng: Rng, hp = BIG_ITEM_HP[item]): Piece {
+  const piece: ItemPiece = { id: board.nextId++, item, hp, ...(item === 'safe' && { locked: true }) };
+  if (item === 'gift') {
+    const roll = rng();
+    piece.prize =
+      roll < 0.15 ? { crate: 1 }
+      : roll < 0.5 ? { booster: 'rocket', orientation: rng() < 0.5 ? 'horizontal' : 'vertical' }
+      : roll < 0.8 ? { booster: 'helicopter' }
+      : { booster: 'bomb' };
+  }
+  if (item === 'pinata') {
+    const roll = rng();
+    piece.prize = roll < 0.15 ? { booster: 'rainbow' } : roll < 0.55 ? { booster: 'bomb' } : { booster: 'rocket', orientation: rng() < 0.5 ? 'horizontal' : 'vertical' };
+  }
+  if (item === 'cannon') {
+    piece.ammo = pick(rng, board.pieceTypes);
+    piece.need = CANNON_LOAD;
+  }
+  return piece;
 }
 
 /**
@@ -103,6 +143,19 @@ export function createItemBoard(rng: Rng, options: NewBoardOptions, items: Board
     for (const pos of items.toys ?? []) template.cells[pos.row][pos.col] = { id: template.nextId++, toy: true };
     for (const pos of items.seaweed ?? []) template.cells[pos.row][pos.col] = { id: template.nextId++, seaweed: true };
     for (const pos of items.paintCans ?? []) template.cells[pos.row][pos.col] = { id: template.nextId++, paintCan: true };
+    for (const { pos, item, hp } of items.big ?? []) template.cells[pos.row][pos.col] = newBigItem(template, item, rng, hp);
+    if (items.dock?.length) {
+      template.dock = template.cells.map((row) => row.map(() => false));
+      for (const p of items.dock) template.dock[p.row][p.col] = true;
+    }
+    if (items.jigsaw?.length) {
+      template.jigsaw = template.cells.map((row) => row.map((): PieceType | null => null));
+      for (const { pos, type } of items.jigsaw) template.jigsaw[pos.row][pos.col] = type;
+    }
+    if (items.big?.some((b) => b.item === 'soap')) template.suds = template.cells.map((row) => row.map(() => false));
+    if (items.flow && items.flow !== 'down') template.flow = items.flow;
+    if (items.portals?.length) template.portals = items.portals.map((p) => ({ from: { ...p.from }, to: { ...p.to } }));
+    if (items.pearls) template.pearlsToSpawn = items.pearls;
     if (items.paintCans?.length || items.painted?.length) {
       template.paint = template.cells.map((row) => row.map(() => false));
       for (const p of items.painted ?? []) template.paint[p.row][p.col] = true;

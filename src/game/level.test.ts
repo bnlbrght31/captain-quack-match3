@@ -7,7 +7,9 @@ import {
   goalMet,
   goalTypesLeft,
   levelPieceTypes,
+  levelMoveOptions,
   levelShape,
+  noItems,
   outOfMoves,
   parseLevels,
   startLevel,
@@ -57,8 +59,8 @@ describe('playing a level', () => {
     state: { board: parseBoard(['CCWD', 'WMCM', 'MDWC', 'DWMD']), score: 0, movesMade: 0 },
     movesLeft: 10,
     collected: {},
-    itemsTotal: { crate: 0, bubble: 0, sand: 0, toy: 0, seaweed: 0, paint: 0, paintCan: 0 },
-    itemsCleared: { crate: 0, bubble: 0, sand: 0, toy: 0, seaweed: 0, paint: 0, paintCan: 0 },
+    itemsTotal: noItems(),
+    itemsCleared: noItems(),
   });
 
   it('counts cleared pieces toward the goal and uses a move', () => {
@@ -238,8 +240,8 @@ describe('paint levels', () => {
     const run: LevelRun = {
       ...startLevel(paint, createRng(5)),
       state: { board: parseBoard(['WNMB', 'CCDW', 'MNCB', 'DBWN'], undefined, undefined, ['....', 'p...', '....', '....']), score: 0, movesMade: 0 },
-      itemsTotal: { crate: 0, bubble: 0, sand: 0, toy: 0, seaweed: 0, paint: 16, paintCan: 0 },
-      itemsCleared: { crate: 0, bubble: 0, sand: 0, toy: 0, seaweed: 0, paint: 1, paintCan: 0 },
+      itemsTotal: { ...noItems(), paint: 16 },
+      itemsCleared: { ...noItems(), paint: 1 },
     };
     const next = applyLevelMove(run, accepted(makeMove(run.state, { row: 1, col: 2 }, { row: 2, col: 2 }, createRng(1))));
     expect(next.itemsCleared.paint).toBe(next.state.board.paint!.flat().filter(Boolean).length);
@@ -249,5 +251,44 @@ describe('paint levels', () => {
   it('a paint goal needs a paint can or a painted square', () => {
     expect(parseLevels([paint])).toHaveLength(1);
     expect(() => parseLevels([{ ...paint, items: ['......', '......', '......', '...1..', '......', '......'] }])).toThrow(/needs paint/);
+  });
+});
+
+describe('newer item levels', () => {
+  const lvl: LevelDef = {
+    id: 1,
+    moves: 20,
+    pieces: 5,
+    goal: { type: 'items', items: ['coin', 'castle', 'crab', 'pearl', 'jigsaw'] },
+    stars: [500, 900],
+    items: ['..h.....', '......K.', '........', '..r.....', '........', '....q...', '........', '.......R'],
+    jigsaw: ['........', '........', '........', '........', 'CW......', '........', '........', '........'],
+    pearls: 4,
+  };
+
+  it('counts coins, castles, crabs, pearls and puzzle squares for the goal', () => {
+    const run = startLevel(lvl, createRng(2));
+    expect(goalItems(run)).toEqual([
+      { item: 'coin', have: 0, need: 3 },
+      { item: 'castle', have: 0, need: 1 },
+      { item: 'crab', have: 0, need: 1 },
+      { item: 'pearl', have: 0, need: 4 },
+      { item: 'jigsaw', have: 0, need: 2 },
+    ]);
+    expect(run.state.board.pearlsToSpawn).toBe(4);
+    expect(run.state.board.dock?.[7][7]).toBe(true);
+  });
+
+  it('checks the newer fields', () => {
+    expect(parseLevels([lvl])).toHaveLength(1);
+    expect(() => parseLevels([{ ...lvl, items: lvl.items!.map((r) => r.replace('R', '.')) }])).toThrow(/rock pool/);
+    expect(() => parseLevels([{ ...lvl, pearls: undefined }])).toThrow(/clams and pearls/);
+    expect(() => parseLevels([{ ...lvl, flow: 'sideways' as never }])).toThrow(/flow/);
+    expect(() => parseLevels([{ ...lvl, portals: [[[0, 0], [9, 9]]] }])).toThrow(/portals/);
+  });
+
+  it('turns soap sliding on for soap levels', () => {
+    const soap: LevelDef = { ...lvl, goal: { type: 'items', items: ['soap'] }, items: ['........', '...a....', '........', '........', '........', '........', '........', '........'], jigsaw: undefined, pearls: undefined };
+    expect(levelMoveOptions(startLevel(soap, createRng(1))).soapSlides).toBe(true);
   });
 });

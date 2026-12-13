@@ -13,6 +13,21 @@ export const LEVEL_SECTIONS = [
   { from: 31, title: 'Toy Bay' },
   { from: 46, title: 'Kelp Reef' },
   { from: 61, title: 'Paint Bay' },
+  { from: 76, title: 'Treasure Cove' },
+  { from: 91, title: 'Sandcastle Shore' },
+  { from: 106, title: 'Captain’s Vault' },
+  { from: 121, title: 'Lost Luggage' },
+  { from: 136, title: 'Gift Harbor' },
+  { from: 151, title: 'Cannon Point' },
+  { from: 166, title: 'Crab Walk' },
+  { from: 181, title: 'Jelly Bay' },
+  { from: 196, title: 'Soapy Sea' },
+  { from: 211, title: 'Pearl Springs' },
+  { from: 226, title: 'Current Channel' },
+  { from: 241, title: 'Whirlpool Reef' },
+  { from: 256, title: 'Puzzle Lagoon' },
+  { from: 271, title: 'Coconut Grove' },
+  { from: 286, title: 'Piñata Party' },
 ];
 
 export function getLevel(id: number): LevelDef | undefined {
