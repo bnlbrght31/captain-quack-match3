@@ -29,9 +29,15 @@ export type Reply = { status: number; body?: unknown };
 
 const json = (status: number, body?: unknown): Reply => ({ status, body });
 
-/** Handle one family request. `method` is GET, PUT or DELETE; `body` is the parsed JSON (PUT). */
-export async function handleFamily(storage: Storage, method: string, body: unknown, now: Date): Promise<Reply> {
-  const cur = await storage.get<Stored>('family');
+/** Storage keys a family object holds: Plushie Blast's save, and Quack!'s (a separate game). */
+export type FamilyKey = 'family' | 'quack';
+
+/**
+ * Handle one family request. `method` is GET, PUT or DELETE; `body` is the parsed JSON (PUT).
+ * `key` picks the document: each one has its own version and its own Stop syncing.
+ */
+export async function handleFamily(storage: Storage, method: string, body: unknown, now: Date, key: FamilyKey = 'family'): Promise<Reply> {
+  const cur = await storage.get<Stored>(key);
   if (method === 'GET') {
     if (!cur) return json(404, { error: 'not-found' });
     if (cur.stopped) return json(410, { error: 'stopped' });
@@ -47,12 +53,12 @@ export async function handleFamily(storage: Storage, method: string, body: unkno
     const version = cur?.version ?? 0;
     if (base !== version) return json(409, { version, doc: cur?.doc ?? null });
     const next: Stored = { version: version + 1, doc, updatedAt: now.toISOString() };
-    await storage.put('family', next);
+    await storage.put(key, next);
     return json(200, { version: next.version });
   }
   if (method === 'DELETE') {
     // Keep a marker (not the data), so other devices stop instead of re-uploading.
-    await storage.put<Stored>('family', { version: (cur?.version ?? 0) + 1, doc: null, stopped: true, updatedAt: now.toISOString() });
+    await storage.put<Stored>(key, { version: (cur?.version ?? 0) + 1, doc: null, stopped: true, updatedAt: now.toISOString() });
     return json(204);
   }
   return json(405, { error: 'method' });

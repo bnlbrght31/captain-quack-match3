@@ -3,6 +3,7 @@
 //   GET    /v1/family/:code   → 200 {version, doc} | 404 | 410 (syncing was stopped)
 //   PUT    /v1/family/:code   {base, doc} → 200 {version} | 409 {version, doc} (someone uploaded first)
 //   DELETE /v1/family/:code   → 204 (Stop syncing: deletes the data, other devices stop too)
+//   GET|PUT|DELETE /v1/family/:code/quack  → the same, for Quack!'s own document in that family
 //
 //   GET    /v1/group/:code?since=N    → the group: crew, this week's and last week's totals, new chat
 //   PUT    /v1/group/:code            → make it {name, timeZone, perMember, ownerToken}
@@ -12,6 +13,7 @@
 // Deploy: see worker/README.md.
 import { CODE_PATTERN, handleFamily, type Reply, type Storage } from './family';
 import { handleGroup } from './group';
+import { route } from './route';
 
 // Just the parts of the Workers runtime used here (no extra type package needed).
 interface DurableObjectState {
@@ -56,11 +58,11 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     const url = new URL(request.url);
-    const m = /^\/v1\/(family|group)\/([^/]+)(?:\/(join|leave|tally|chat|settings))?$/.exec(url.pathname);
-    if (!m || (m[1] === 'family' && m[3])) return respond({ status: 404, body: { error: 'no-route' } });
-    const code = decodeURIComponent(m[2]).toLowerCase();
+    const r = route(url.pathname);
+    if (!r) return respond({ status: 404, body: { error: 'no-route' } });
+    const code = r.code;
     if (!CODE_PATTERN.test(code)) return respond({ status: 400, body: { error: 'bad-code' } });
-    const ns = m[1] === 'family' ? env.FAMILY : env.GROUP;
+    const ns = r.kind === 'family' ? env.FAMILY : env.GROUP;
     // The object's reply already carries the CORS headers (adding them again would send two).
     return ns.get(ns.idFromName(code)).fetch(request);
   },
@@ -72,7 +74,8 @@ export class FamilyObject {
 
   async fetch(request: Request): Promise<Response> {
     const body = await readBody(request);
-    return respond(await handleFamily(this.state.storage, request.method, body, new Date()));
+    const key = new URL(request.url).pathname.endsWith('/quack') ? 'quack' : 'family';
+    return respond(await handleFamily(this.state.storage, request.method, body, new Date(), key));
   }
 }
 

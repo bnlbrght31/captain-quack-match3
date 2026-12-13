@@ -52,3 +52,23 @@ describe('family store', () => {
     expect(CODE_PATTERN.test('../etc-passwd-x-11')).toBe(false);
   });
 });
+
+describe('Quack! document', () => {
+  it('quack doc is separate from family doc', async () => {
+    const s = memory();
+    await handleFamily(s, 'PUT', { base: 0, doc: { game: 'plushie' } }, NOW);
+    expect((await handleFamily(s, 'GET', undefined, NOW, 'quack')).status).toBe(404);
+    expect(await handleFamily(s, 'PUT', { base: 0, doc: { game: 'quack' } }, NOW, 'quack')).toEqual({ status: 200, body: { version: 1 } });
+    expect(await handleFamily(s, 'GET', undefined, NOW)).toEqual({ status: 200, body: { version: 1, doc: { game: 'plushie' } } });
+    expect(await handleFamily(s, 'GET', undefined, NOW, 'quack')).toEqual({ status: 200, body: { version: 1, doc: { game: 'quack' } } });
+  });
+
+  it('deleting quack doc leaves family doc', async () => {
+    const s = memory();
+    await handleFamily(s, 'PUT', { base: 0, doc: { game: 'plushie' } }, NOW);
+    await handleFamily(s, 'PUT', { base: 0, doc: { game: 'quack' } }, NOW, 'quack');
+    expect((await handleFamily(s, 'DELETE', undefined, NOW, 'quack')).status).toBe(204);
+    expect((await handleFamily(s, 'GET', undefined, NOW, 'quack')).status).toBe(410);
+    expect((await handleFamily(s, 'GET', undefined, NOW)).status).toBe(200);
+  });
+});
