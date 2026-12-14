@@ -11,6 +11,10 @@ class_name = "FamilyObject"
 name = "GROUP"
 class_name = "GroupObject"
 
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "RoomObject"
+
 # The free plan only allows SQLite-backed Durable Objects, declared here.
 [[migrations]]
 tag = "v1"
@@ -19,3 +23,7 @@ new_sqlite_classes = ["FamilyObject"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["GroupObject"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["RoomObject"]

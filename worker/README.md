@@ -26,6 +26,10 @@ It runs on Cloudflare's free plan (SQLite-backed Durable Objects; 100,000 reques
 
    When that run finishes, syncing is switched on (Grown-ups → Sync devices).
 
+Quack!'s rooms run the card game here, with a generated copy of Quack!'s engine in
+`src/quack/shared/`. After changing `quack_cards/src/engine`, run `npm run copy-quack` in this folder
+(a test fails until the copies match), then redeploy.
+
 ## Try it locally
 
 ```
@@ -49,6 +53,9 @@ npm run dev
 | `POST /v1/group/:code/chat` `{from, body}` | a sticker, ready-made message or game news or, when the crew allows it, a typed message that passes `src/text-filter.ts` |
 | `POST /v1/group/:code/settings` `{device, ownerToken, typing}` | the crew's maker switches typed messages on or off |
 | `DELETE /v1/group/:code` `{ownerToken}` | ends the crew |
+| `GET /v1/family/:code/rooms` | Quack!'s open Play together rooms `{rooms: [{code, makerName, humans, phase}]}` |
+| `POST /v1/family/:code/rooms` `{makerName}` | makes a room: `{room: "duck42"}` (429 past 4 open rooms) |
+| `GET /v1/family/:code/room/:room` (WebSocket) | one Quack! room: phones send taps, the room runs the game (`src/quack/`) |
 
 A crew's chat clears when a new week starts, and the server keeps only this week's and last week's
 tallies. Codes look like `anchor-mango-puffin-27`. Anyone with the code can read and change that family's
