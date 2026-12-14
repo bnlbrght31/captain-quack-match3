@@ -8,6 +8,15 @@ describe('route', () => {
     expect(route('/v1/group/anchor-mango-puffin-27/chat')).toEqual({ kind: 'group', code: 'anchor-mango-puffin-27', action: 'chat' });
   });
 
+  it('Quack! rooms: the family list and one room', () => {
+    expect(route('/v1/family/anchor-mango-puffin-27/rooms')).toEqual({ kind: 'family', code: 'anchor-mango-puffin-27', action: 'rooms' });
+    expect(route('/v1/family/anchor-mango-puffin-27/room/duck42')).toEqual({ kind: 'room', code: 'anchor-mango-puffin-27', action: '', room: 'duck42' });
+    expect(route('/v1/family/anchor-mango-puffin-27/room/DUCK42')).toEqual({ kind: 'room', code: 'anchor-mango-puffin-27', action: '', room: 'duck42' });
+    expect(route('/v1/family/anchor-mango-puffin-27/room/duck4')).toBeNull();
+    expect(route('/v1/family/anchor-mango-puffin-27/room/')).toBeNull();
+    expect(route('/v1/group/anchor-mango-puffin-27/room/duck42')).toBeNull();
+  });
+
   it('rejects unknown paths', () => {
     expect(route('/v1/family/anchor-mango-puffin-27/chat')).toBeNull();
     expect(route('/v1/group/anchor-mango-puffin-27/quack')).toBeNull();
