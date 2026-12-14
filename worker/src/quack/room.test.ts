@@ -167,9 +167,16 @@ describe('playing', () => {
     room = disconnect(room, gma, T0 + 7);
     expect(room.turnDeadline).toBeNull();
     expect(room.botAt).not.toBeNull();
-    const r = due(room, room.botAt!, rand);
-    if ('closed' in r) throw new Error();
-    expect(r.room.game!.turn).not.toBe(1);
+    // A bot that draws a card it can play keeps the turn for one more step (play it or keep it).
+    let steps = 0;
+    while (room.game!.turn === 1 && steps < 3) {
+      expect(room.botAt).not.toBeNull();
+      const r = due(room, room.botAt!, rand);
+      if ('closed' in r) throw new Error();
+      room = r.room;
+      steps++;
+    }
+    expect(room.game!.turn).not.toBe(1);
   });
 
   it('someone who forgets to call Quack! is caught', () => {
