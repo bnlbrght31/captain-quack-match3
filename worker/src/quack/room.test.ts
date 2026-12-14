@@ -130,6 +130,23 @@ describe('playing', () => {
     expect(r.events.some((e) => e.type === 'draw' && e.seat === 0)).toBe(true);
   });
 
+  it('a wild played with a color that does not exist is ignored', () => {
+    const { room, sam } = started();
+    const g = structuredClone(room.game!);
+    g.hands[0].push({ id: 999, color: null, kind: 'wild' });
+    const withWild = { ...room, game: g };
+    const r = act(withWild, sam, { type: 'play', cardId: 999, color: 'purple' as never }, T0 + 5);
+    expect(r.room).toBe(withWild);
+    expect(act(withWild, sam, { type: 'play', cardId: 999, color: 'blue' }, T0 + 5).room.game!.color).toBe('blue');
+  });
+
+  it('seat tokens are long and never repeat', () => {
+    const { room } = twoPeople();
+    const [a, b] = [room.seats[0]!.token, room.seats[1]!.token];
+    expect(a.length).toBeGreaterThanOrEqual(20);
+    expect(a).not.toBe(b);
+  });
+
   it('a person who does nothing for 10 seconds draws and passes', () => {
     const { room } = started();
     const deadline = room.turnDeadline!;

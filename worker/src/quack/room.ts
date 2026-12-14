@@ -5,7 +5,7 @@
 // seats, the maker, bots for empty or abandoned seats, the 10-second turn, the 3:00 clock, the
 // Quack! window, and when to close. Every function returns a new room; nothing is changed in place.
 import { chooseAction, willQuack, type Brain } from './shared/ai';
-import { FRIEND_NAMES, FRIENDS, type FriendId } from './shared/cards';
+import { COLORS, FRIEND_NAMES, FRIENDS, type FriendId } from './shared/cards';
 import {
   GAME_CLOCK_MS,
   IllegalAction,
@@ -85,7 +85,12 @@ export function showTime(events: GameEvent[]): number {
   return ms;
 }
 
-const token = (rand: Rand) => Array.from({ length: 20 }, () => Math.floor(rand() * 36).toString(36)).join('');
+/** A seat token: unguessable where the runtime has crypto (Workers do), else from `rand` (tests). */
+function token(rand: Rand): string {
+  const c = (globalThis as { crypto?: { getRandomValues?(a: Uint8Array): Uint8Array } }).crypto;
+  if (c?.getRandomValues) return Array.from(c.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+  return Array.from({ length: 24 }, () => Math.floor(rand() * 36).toString(36)).join('');
+}
 const seatOf = (room: Room, tok: string | undefined) => (tok ? room.seats.findIndex((s) => s !== null && s.token === tok) : -1);
 const humans = (room: Room) => room.seats.filter((s): s is Seat => s !== null && !s.bot);
 const isHeld = (s: Seat | null) => s !== null && !s.bot && s.connected;
@@ -234,6 +239,7 @@ export function act(room: Room, tok: string, a: SeatlessAction, now: number, ran
   const g = room.game;
   if (room.phase !== 'playing' || !g || seat < 0 || !a || !SEATLESS_TYPES.includes(a.type)) return { room, events: [] };
   if (a.type !== 'quack' && (g.unquacked !== null || g.turn !== seat)) return { room, events: [] };
+  if (a.type === 'play' && a.color !== undefined && !COLORS.includes(a.color)) return { room, events: [] };
   const step = play(room, [withSeat(a, seat)], now, rand);
   // Calling Quack! early doesn't restart anyone's timer (answering a missed one does move things on).
   if (a.type === 'quack' && step.room !== room && g.unquacked !== seat) {
