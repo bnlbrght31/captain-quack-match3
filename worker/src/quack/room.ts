@@ -7,6 +7,7 @@
 import { chooseAction, willQuack, type Brain } from './shared/ai';
 import { COLORS, FRIEND_NAMES, FRIENDS, type FriendId } from './shared/cards';
 import {
+  DEAL_MS,
   GAME_CLOCK_MS,
   IllegalAction,
   QUACK_GRACE_MS,
@@ -169,8 +170,9 @@ function deal(room: Room, now: number, rand: Rand): Step {
     return { token: '', name: FRIEND_NAMES[avatar], avatar, playerId: '', bot: true, connected: false };
   });
   const game = newGame(Math.floor(rand() * 2 ** 31));
-  const next: Room = { ...room, seats, game, phase: 'playing', gameNo: room.gameNo + 1, result: null, clockEnd: now + GAME_CLOCK_MS, closeAt: null };
-  return { room: withClose(schedule(next, now, [], rand), now), events: [] };
+  const next: Room = { ...room, seats, game, phase: 'playing', gameNo: room.gameNo + 1, result: null, clockEnd: now + DEAL_MS + GAME_CLOCK_MS, closeAt: null };
+  // Every phone shows the shuffle and deal first; the clocks start when it's done.
+  return { room: withClose(schedule(next, now + DEAL_MS, [], rand), now), events: [] };
 }
 
 export function start(room: Room, tok: string, now: number, rand: Rand): Step {

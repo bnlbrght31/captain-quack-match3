@@ -15,7 +15,7 @@ import {
   type Room,
 } from './room';
 import { createRng } from './shared/rng';
-import { GAME_CLOCK_MS, TURN_MS, type GameState } from './shared/game';
+import { DEAL_MS, GAME_CLOCK_MS, TURN_MS, type GameState } from './shared/game';
 import type { Card } from './shared/cards';
 import { viewFor } from './view';
 
@@ -145,6 +145,14 @@ describe('playing', () => {
     const [a, b] = [room.seats[0]!.token, room.seats[1]!.token];
     expect(a.length).toBeGreaterThanOrEqual(20);
     expect(a).not.toBe(b);
+  });
+
+  it('waits for the deal: the game clock and the first turn start after it', () => {
+    const { room } = started();
+    expect(room.clockEnd).toBe(T0 + DEAL_MS + GAME_CLOCK_MS);
+    expect(room.turnDeadline).toBeGreaterThanOrEqual(T0 + DEAL_MS + TURN_MS);
+    const msg = viewFor(room, 0, [], T0);
+    expect(msg.game).toMatchObject({ clockLeft: GAME_CLOCK_MS + DEAL_MS, turnLeft: TURN_MS });
   });
 
   it('a person who does nothing for 10 seconds draws and passes', () => {
@@ -296,6 +304,6 @@ describe('what each phone is sent', () => {
     const { room } = started();
     expect(viewFor(room, 0, [], T0).game!.turnLeft).toBe(TURN_MS);
     expect(viewFor(room, 1, [], T0).game!.turnLeft).toBeNull();
-    expect(viewFor(room, 0, [], T0 + 4_000).game!.turnLeft).toBe(TURN_MS - 4_000);
+    expect(viewFor(room, 0, [], T0 + DEAL_MS + 4_000).game!.turnLeft).toBe(TURN_MS - 4_000);
   });
 });
