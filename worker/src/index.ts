@@ -6,6 +6,8 @@
 //   GET|PUT|DELETE /v1/family/:code/quack  → the same, for Quack!'s own document in that family
 //   GET|POST|PUT|DELETE /v1/family/:code/rooms  → the family's open Quack! rooms (see rooms.ts)
 //   GET  /v1/family/:code/room/:room (WebSocket) → one Quack! Play together room (quack/room.ts)
+//   GET|POST|PUT|DELETE /v1/family/:code/tables → its open two-player tables (the same list, rooms.ts)
+//   GET  /v1/family/:code/table/:room (WebSocket) → one two-player table (quack/table.ts)
 //
 //   GET    /v1/group/:code?since=N    → the group: crew, this week's and last week's totals, new chat
 //   PUT    /v1/group/:code            → make it {name, timeZone, perMember, ownerToken}
@@ -17,8 +19,10 @@ import { CODE_PATTERN, handleFamily, type Reply, type Storage } from './family';
 import { handleGroup } from './group';
 import { act, again, disconnect, due, hello, leave, nextAlarm, peopleIn, sit, start, type Room } from './quack/room';
 import type { ClientMsg, ServerMsg } from './quack/shared/room-protocol';
+import * as tables from './quack/table';
+import type { TableClientMsg, TableServerMsg } from './quack/shared/table-protocol';
 import { viewFor } from './quack/view';
-import { handleRooms } from './rooms';
+import { handleRooms, type ListName } from './rooms';
 import { route } from './route';
 
 // Just the parts of the Workers runtime used here (no extra type package needed).
@@ -36,6 +40,7 @@ interface Env {
   FAMILY: DurableObjectNamespace;
   GROUP: DurableObjectNamespace;
   ROOM: DurableObjectNamespace;
+  TABLE: DurableObjectNamespace;
 }
 
 // The WebSocket parts of the runtime used by the room (hibernatable sockets + alarms).
@@ -87,9 +92,10 @@ export default {
     if (!r) return respond({ status: 404, body: { error: 'no-route' } });
     const code = r.code;
     if (!CODE_PATTERN.test(code)) return respond({ status: 400, body: { error: 'bad-code' } });
-    if (r.kind === 'room') {
+    if (r.kind === 'room' || r.kind === 'table') {
       if (request.headers.get('Upgrade') !== 'websocket') return respond({ status: 426, body: { error: 'websocket-only' } });
-      return env.ROOM.get(env.ROOM.idFromName(`${code}:${r.room}`)).fetch(request);
+      const ns = r.kind === 'room' ? env.ROOM : env.TABLE;
+      return ns.get(ns.idFromName(`${code}:${r.room}`)).fetch(request);
     }
     const ns = r.kind === 'family' ? env.FAMILY : env.GROUP;
     // The object's reply already carries the CORS headers (adding them again would send two).
@@ -104,8 +110,9 @@ export class FamilyObject {
   async fetch(request: Request): Promise<Response> {
     const body = await readBody(request);
     const url = new URL(request.url);
-    if (url.pathname.endsWith('/rooms')) {
-      return respond(await handleRooms(this.state.storage, request.method, body, new Date(), { room: url.searchParams.get('room') ?? undefined }));
+    const list = /\/(rooms|tables)$/.exec(url.pathname)?.[1] as ListName | undefined;
+    if (list) {
+      return respond(await handleRooms(this.state.storage, request.method, body, new Date(), { room: url.searchParams.get('room') ?? undefined }, Math.random, list));
     }
     const key = url.pathname.endsWith('/quack') ? 'quack' : 'family';
     return respond(await handleFamily(this.state.storage, request.method, body, new Date(), key));
@@ -132,6 +139,42 @@ interface Attachment {
   token: string | null;
 }
 
+/** Accept a phone's WebSocket; it says hello next. */
+function openSocket(state: RoomState, request: Request): Response {
+  const m = /^\/v1\/family\/([^/]+)\/(?:room|table)\/([^/]+)$/.exec(new URL(request.url).pathname);
+  if (!m || request.headers.get('Upgrade') !== 'websocket') return respond({ status: 426, body: { error: 'websocket-only' } });
+  const pair = new WebSocketPair();
+  const att: Attachment = { family: decodeURIComponent(m[1]).toLowerCase(), code: decodeURIComponent(m[2]).toLowerCase(), token: null };
+  state.acceptWebSocket(pair[1]);
+  pair[1].serializeAttachment(att);
+  return new Response(null, { status: 101, webSocket: pair[0] } as ResponseInit);
+}
+
+function sendTo(ws: Socket, msg: unknown): void {
+  try {
+    ws.send(JSON.stringify(msg));
+  } catch {
+    // the socket is already gone
+  }
+}
+
+/** Tell the family's list who is in a room, or that it closed. */
+async function reportTo(env: Env, list: ListName, family: string, method: 'PUT' | 'DELETE', body: unknown, code?: string): Promise<void> {
+  try {
+    const stub = env.FAMILY.get(env.FAMILY.idFromName(family));
+    const q = code ? `?room=${encodeURIComponent(code)}` : '';
+    await stub.fetch(
+      new Request(`https://family/v1/family/${encodeURIComponent(family)}/${list}${q}`, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }),
+    );
+  } catch {
+    // The list is only a convenience; a missed report ages out after 3 hours.
+  }
+}
+
 /**
  * One Quack! Play together room: the game runs here (quack/room.ts); phones hold WebSockets.
  * Sockets hibernate between messages, so the room is stored after every change, and timers
@@ -144,13 +187,7 @@ export class RoomObject {
   ) {}
 
   async fetch(request: Request): Promise<Response> {
-    const m = /^\/v1\/family\/([^/]+)\/room\/([^/]+)$/.exec(new URL(request.url).pathname);
-    if (!m || request.headers.get('Upgrade') !== 'websocket') return respond({ status: 426, body: { error: 'websocket-only' } });
-    const pair = new WebSocketPair();
-    const att: Attachment = { family: decodeURIComponent(m[1]).toLowerCase(), code: decodeURIComponent(m[2]).toLowerCase(), token: null };
-    this.state.acceptWebSocket(pair[1]);
-    pair[1].serializeAttachment(att);
-    return new Response(null, { status: 101, webSocket: pair[0] } as ResponseInit);
+    return openSocket(this.state, request);
   }
 
   async webSocketMessage(ws: Socket, data: string | ArrayBuffer): Promise<void> {
@@ -232,11 +269,7 @@ export class RoomObject {
   }
 
   private send(ws: Socket, msg: ServerMsg): void {
-    try {
-      ws.send(JSON.stringify(msg));
-    } catch {
-      // the socket is already gone
-    }
+    sendTo(ws, msg);
   }
 
   /** Store the room, send everyone their view, set the next alarm, and update the family's list. */
@@ -268,19 +301,119 @@ export class RoomObject {
     if (family) await this.report(family, 'DELETE', undefined, room.code);
   }
 
-  private async report(family: string, method: 'PUT' | 'DELETE', body: unknown, code?: string): Promise<void> {
+  private report(family: string, method: 'PUT' | 'DELETE', body: unknown, code?: string): Promise<void> {
+    return reportTo(this.env, 'rooms', family, method, body, code);
+  }
+}
+
+/**
+ * One two-player table (quack/table.ts). It only keeps seats and moves and passes them on; the only
+ * alarm is the one that closes it.
+ */
+export class TableObject {
+  constructor(
+    private state: RoomState,
+    private env: Env,
+  ) {}
+
+  async fetch(request: Request): Promise<Response> {
+    return openSocket(this.state, request);
+  }
+
+  async webSocketMessage(ws: Socket, data: string | ArrayBuffer): Promise<void> {
+    if (typeof data !== 'string' || data.length > 1024) return;
+    let msg: TableClientMsg;
     try {
-      const stub = this.env.FAMILY.get(this.env.FAMILY.idFromName(family));
-      const q = code ? `?room=${encodeURIComponent(code)}` : '';
-      await stub.fetch(
-        new Request(`https://family/v1/family/${encodeURIComponent(family)}/rooms${q}`, {
-          method,
-          headers: { 'Content-Type': 'application/json' },
-          body: body === undefined ? undefined : JSON.stringify(body),
-        }),
-      );
+      msg = JSON.parse(data);
     } catch {
-      // The list is only a convenience; a missed report ages out after 3 hours.
+      return;
+    }
+    if (!msg || typeof msg !== 'object') return;
+    const att = ws.deserializeAttachment() as Attachment;
+    const before = await this.load();
+    const now = Date.now();
+    if (msg.t === 'hello') {
+      const r = tables.hello(before, msg, att.code, now);
+      if ('gone' in r) {
+        this.send(ws, { t: 'gone', why: r.gone });
+        ws.close(1000, r.gone);
+        return;
+      }
+      for (const other of this.state.getWebSockets()) {
+        if (other !== ws && (other.deserializeAttachment() as Attachment).token === r.token) {
+          other.serializeAttachment({ ...att, token: null });
+          other.close(1000, 'replaced');
+        }
+      }
+      ws.serializeAttachment({ ...att, token: r.token });
+      await this.commit(before, r.table, att.family);
+      return;
+    }
+    if (!before || !att.token) return;
+    let table = before;
+    if (msg.t === 'move') table = tables.move(before, att.token, msg);
+    else if (msg.t === 'again') table = tables.again(before, att.token, msg.gameNo);
+    else if (msg.t === 'leave') {
+      table = tables.leave(before, att.token, now);
+      ws.serializeAttachment({ ...att, token: null });
+      ws.close(1000, 'left');
+    }
+    if (table !== before) await this.commit(before, table, att.family);
+  }
+
+  async webSocketClose(ws: Socket): Promise<void> {
+    await this.dropped(ws);
+  }
+
+  async webSocketError(ws: Socket): Promise<void> {
+    await this.dropped(ws);
+  }
+
+  async alarm(): Promise<void> {
+    const table = await this.load();
+    if (!table) return;
+    if (Date.now() < table.closeAt) return this.state.storage.setAlarm(table.closeAt);
+    for (const ws of this.state.getWebSockets()) {
+      this.send(ws, { t: 'gone', why: 'closed' });
+      ws.serializeAttachment({ ...(ws.deserializeAttachment() as Attachment), token: null });
+      ws.close(1000, 'closed');
+    }
+    const family = await this.state.storage.get<string>('family');
+    await this.state.storage.deleteAlarm();
+    await this.state.storage.deleteAll();
+    if (family) await reportTo(this.env, 'tables', family, 'DELETE', undefined, table.code);
+  }
+
+  private async dropped(ws: Socket): Promise<void> {
+    const att = ws.deserializeAttachment() as Attachment | null;
+    if (!att?.token) return;
+    if (this.state.getWebSockets().some((o) => o !== ws && (o.deserializeAttachment() as Attachment).token === att.token)) return;
+    const table = await this.load();
+    if (!table) return;
+    const next = tables.disconnect(table, att.token, Date.now());
+    if (next !== table) await this.commit(table, next, att.family);
+  }
+
+  private async load(): Promise<tables.Table | null> {
+    return (await this.state.storage.get<tables.Table>('table')) ?? null;
+  }
+
+  private send(ws: Socket, msg: TableServerMsg): void {
+    sendTo(ws, msg);
+  }
+
+  /** Store the table, send it to both phones, and keep the closing alarm and the family's list right. */
+  private async commit(before: tables.Table | null, table: tables.Table, family: string): Promise<void> {
+    await this.state.storage.put('table', table);
+    if (!before) await this.state.storage.put('family', family);
+    for (const ws of this.state.getWebSockets()) {
+      const tok = (ws.deserializeAttachment() as Attachment).token;
+      const seat = tok ? table.seats.findIndex((s) => s?.token === tok) : -1;
+      if (seat === 0 || seat === 1) this.send(ws, tables.tableView(table, seat));
+    }
+    if (before?.closeAt !== table.closeAt) await this.state.storage.setAlarm(Math.max(table.closeAt, Date.now() + 50));
+    if (!before || tables.peopleAt(before) !== tables.peopleAt(table) || before.phase !== table.phase) {
+      await reportTo(this.env, 'tables', family, 'PUT', { room: table.code, humans: tables.peopleAt(table), phase: table.phase });
     }
   }
 }

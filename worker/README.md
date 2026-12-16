@@ -56,6 +56,8 @@ npm run dev
 | `GET /v1/family/:code/rooms` | Quack!'s open Play together rooms `{rooms: [{code, makerName, humans, phase}]}` |
 | `POST /v1/family/:code/rooms` `{makerName}` | makes a room: `{room: "duck42"}` (429 past 4 open rooms) |
 | `GET /v1/family/:code/room/:room` (WebSocket) | one Quack! room: phones send taps, the room runs the game (`src/quack/`) |
+| `GET` / `POST /v1/family/:code/tables` | the same list for two-player tables (Tic-tac-toe, Dots & Boxes); making one also takes `game` |
+| `GET /v1/family/:code/table/:room` (WebSocket) | one two-player table: keeps the seats and the moves, and leaves the rules to the phones (`src/quack/table.ts`) |
 
 A crew's chat clears when a new week starts, and the server keeps only this week's and last week's
 tallies. Codes look like `anchor-mango-puffin-27`. Anyone with the code can read and change that family's

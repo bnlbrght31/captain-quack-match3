@@ -17,6 +17,12 @@ describe('route', () => {
     expect(route('/v1/group/anchor-mango-puffin-27/room/duck42')).toBeNull();
   });
 
+  it('two-player tables: the family list and one table', () => {
+    expect(route('/v1/family/anchor-mango-puffin-27/tables')).toEqual({ kind: 'family', code: 'anchor-mango-puffin-27', action: 'tables' });
+    expect(route('/v1/family/anchor-mango-puffin-27/table/DUCK42')).toEqual({ kind: 'table', code: 'anchor-mango-puffin-27', action: '', room: 'duck42' });
+    expect(route('/v1/family/anchor-mango-puffin-27/table/nope')).toBeNull();
+  });
+
   it('rejects unknown paths', () => {
     expect(route('/v1/family/anchor-mango-puffin-27/chat')).toBeNull();
     expect(route('/v1/group/anchor-mango-puffin-27/quack')).toBeNull();

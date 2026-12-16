@@ -2,7 +2,7 @@
 // (Skipped where the quack_cards folder isn't next to this repo, e.g. on a fresh clone.)
 import { describe, expect, it } from 'vitest';
 
-const FILES = ['cards.ts', 'game.ts', 'ai.ts', 'rng.ts', 'room-protocol.ts'];
+const FILES = ['cards.ts', 'game.ts', 'ai.ts', 'rng.ts', 'room-protocol.ts', 'table-protocol.ts'];
 const source = new URL('../../../../quack_cards/src/engine/', import.meta.url);
 const copies = new URL('./shared/', import.meta.url);
 

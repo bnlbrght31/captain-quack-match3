@@ -69,4 +69,19 @@ describe('room list', () => {
     expect((await handleRooms(s, 'PUT', { room: 'nope', humans: 2, phase: 'lobby' }, T0, {})).status).toBe(400);
     expect((await handleRooms(s, 'PATCH', undefined, T0, {})).status).toBe(405);
   });
+
+  it('two-player tables have their own list, with the game, and never share a code with a room', async () => {
+    const s = memory();
+    let n = 0;
+    const sticky = () => [0, 0, 0, 0, 0.5, 0.5][n++ % 6];
+    const { room } = (await make(s, 'A', sticky)).body as { room: string };
+    const t = (await handleRooms(s, 'POST', { makerName: 'Sam', game: 'dots5' }, T0, {}, sticky, 'tables')).body as { room: string };
+    expect(t.room).not.toBe(room);
+    expect(await list(s)).toMatchObject([{ code: room }]);
+    expect((await handleRooms(s, 'GET', undefined, T0, {}, sticky, 'tables')).body).toMatchObject({ rooms: [{ code: t.room, game: 'dots5' }] });
+    expect((await handleRooms(s, 'POST', { makerName: 'Sam', game: '<b>' }, T0, {}, sticky, 'tables')).status).toBe(400);
+    expect((await handleRooms(s, 'POST', { makerName: 'Sam' }, T0, {}, sticky, 'tables')).status).toBe(400);
+    const r = (await make(s, 'B', () => [0, 0, 0.5, 0.5, 0.9, 0.9][n++ % 6])).body as { room: string };
+    expect([room, t.room]).not.toContain(r.room);
+  });
 });

@@ -3,7 +3,7 @@
 // (src/quack/shared.test.ts fails while the copies are out of date.)
 import { readFileSync, writeFileSync } from 'node:fs';
 
-export const FILES = ['cards.ts', 'game.ts', 'ai.ts', 'rng.ts', 'room-protocol.ts'];
+export const FILES = ['cards.ts', 'game.ts', 'ai.ts', 'rng.ts', 'room-protocol.ts', 'table-protocol.ts'];
 const from = new URL('../../../quack_cards/src/engine/', import.meta.url);
 const to = new URL('../src/quack/shared/', import.meta.url);
 

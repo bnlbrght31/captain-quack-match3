@@ -87,7 +87,7 @@ export function showTime(events: GameEvent[]): number {
 }
 
 /** A seat token: unguessable where the runtime has crypto (Workers do), else from `rand` (tests). */
-function token(rand: Rand): string {
+export function token(rand: Rand): string {
   const c = (globalThis as { crypto?: { getRandomValues?(a: Uint8Array): Uint8Array } }).crypto;
   if (c?.getRandomValues) return Array.from(c.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
   return Array.from({ length: 24 }, () => Math.floor(rand() * 36).toString(36)).join('');
@@ -95,8 +95,8 @@ function token(rand: Rand): string {
 const seatOf = (room: Room, tok: string | undefined) => (tok ? room.seats.findIndex((s) => s !== null && s.token === tok) : -1);
 const humans = (room: Room) => room.seats.filter((s): s is Seat => s !== null && !s.bot);
 const isHeld = (s: Seat | null) => s !== null && !s.bot && s.connected;
-const cleanName = (n: unknown) => (typeof n === 'string' ? n.trim().slice(0, MAX_NAME) : '') || 'Player';
-const cleanAvatar = (a: unknown): FriendId => (FRIENDS.includes(a as FriendId) ? (a as FriendId) : 'captain');
+export const cleanName = (n: unknown) => (typeof n === 'string' ? n.trim().slice(0, MAX_NAME) : '') || 'Player';
+export const cleanAvatar = (a: unknown): FriendId => (FRIENDS.includes(a as FriendId) ? (a as FriendId) : 'captain');
 
 /** When the room should close: soon after the last person goes, and never past its lifetime. */
 function withClose(room: Room, now: number): Room {
