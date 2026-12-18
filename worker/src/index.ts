@@ -6,8 +6,8 @@
 //   GET|PUT|DELETE /v1/family/:code/quack  → the same, for Quack!'s own document in that family
 //   GET|POST|PUT|DELETE /v1/family/:code/rooms  → the family's open Quack! rooms (see rooms.ts)
 //   GET  /v1/family/:code/room/:room (WebSocket) → one Quack! Play together room (quack/room.ts)
-//   GET|POST|PUT|DELETE /v1/family/:code/tables → its open two-player tables (the same list, rooms.ts)
-//   GET  /v1/family/:code/table/:room (WebSocket) → one two-player table (quack/table.ts)
+//   GET|POST|PUT|DELETE /v1/family/:code/tables → its open board-game tables (the same list, rooms.ts)
+//   GET  /v1/family/:code/table/:room (WebSocket) → one board-game table, 2–4 seats (quack/table.ts)
 //
 //   GET    /v1/group/:code?since=N    → the group: crew, this week's and last week's totals, new chat
 //   PUT    /v1/group/:code            → make it {name, timeZone, perMember, ownerToken}
@@ -307,7 +307,7 @@ export class RoomObject {
 }
 
 /**
- * One two-player table (quack/table.ts). It only keeps seats and moves and passes them on; the only
+ * One board-game table, 2–4 seats (quack/table.ts). It only keeps seats and moves and passes them on; the only
  * alarm is the one that closes it.
  */
 export class TableObject {
@@ -353,6 +353,7 @@ export class TableObject {
     let table = before;
     if (msg.t === 'move') table = tables.move(before, att.token, msg);
     else if (msg.t === 'again') table = tables.again(before, att.token, msg.gameNo);
+    else if (msg.t === 'start') table = tables.start(before, att.token);
     else if (msg.t === 'leave') {
       table = tables.leave(before, att.token, now);
       ws.serializeAttachment({ ...att, token: null });
@@ -402,14 +403,14 @@ export class TableObject {
     sendTo(ws, msg);
   }
 
-  /** Store the table, send it to both phones, and keep the closing alarm and the family's list right. */
+  /** Store the table, send it to every phone at it, and keep the closing alarm and the family's list right. */
   private async commit(before: tables.Table | null, table: tables.Table, family: string): Promise<void> {
     await this.state.storage.put('table', table);
     if (!before) await this.state.storage.put('family', family);
     for (const ws of this.state.getWebSockets()) {
       const tok = (ws.deserializeAttachment() as Attachment).token;
       const seat = tok ? table.seats.findIndex((s) => s?.token === tok) : -1;
-      if (seat === 0 || seat === 1) this.send(ws, tables.tableView(table, seat));
+      if (seat >= 0) this.send(ws, tables.tableView(table, seat));
     }
     if (before?.closeAt !== table.closeAt) await this.state.storage.setAlarm(Math.max(table.closeAt, Date.now() + 50));
     if (!before || tables.peopleAt(before) !== tables.peopleAt(table) || before.phase !== table.phase) {

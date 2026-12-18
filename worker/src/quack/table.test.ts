@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LOBBY_EMPTY_MS, PLAY_EMPTY_MS, TABLE_LIFE_MS, again, disconnect, hello, leave, move, peopleAt, tableView, type Table } from './table';
+import { LOBBY_EMPTY_MS, PLAY_EMPTY_MS, TABLE_LIFE_MS, again, disconnect, hello, leave, move, peopleAt, start, tableView, type Table } from './table';
 
 const T0 = 1_000_000;
 const who = (name: string) => ({ t: 'hello' as const, name, avatar: 'cow' as const, playerId: `p-${name}` });
@@ -114,5 +114,80 @@ describe('closing', () => {
   it('a seat someone left cannot be taken back', () => {
     const { table, gma } = two();
     expect(hello(leave(table, gma, T0), { ...who('Grandma'), token: gma }, 'duck42', T0)).toEqual({ gone: 'started' });
+  });
+});
+
+describe('tables with more seats (QUACK Bingo)', () => {
+  const bingo = (seats: unknown) => join(null, { ...who('Sam'), make: { game: 'bingo-easy', seats: seats as number } });
+  function three() {
+    const a = bingo(4);
+    const b = join(a.table, who('Grandma'));
+    const c = join(b.table, who('Ava'));
+    return { table: c.table, sam: a.token, gma: b.token, ava: c.token };
+  }
+
+  it('waits in the lobby until the maker starts it, with empty seats left', () => {
+    const { table, sam, gma } = three();
+    expect(table).toMatchObject({ phase: 'lobby', gameNo: 0 });
+    expect(table.seats.map((s) => s?.name ?? null)).toEqual(['Sam', 'Grandma', 'Ava', null]);
+    expect(table.ready).toEqual([false, false, false, false]);
+    expect(tableView(table, 2)).toMatchObject({ you: 2, seats: [{ name: 'Sam' }, { name: 'Grandma' }, { name: 'Ava' }, null] });
+    expect(start(table, gma)).toBe(table); // only the maker
+    expect(start(table, sam)).toMatchObject({ phase: 'playing', gameNo: 1, moves: [] });
+  });
+
+  it('cannot start with only the maker, and a playing table cannot be started again', () => {
+    const one = bingo(4);
+    expect(start(one.table, one.token)).toBe(one.table);
+    const { table, sam } = three();
+    const going = start(table, sam);
+    expect(start(going, sam)).toBe(going);
+  });
+
+  it('starts by itself when the last seat fills, then turns people away', () => {
+    const { table, sam } = three();
+    const full = join(table, who('Leo'));
+    expect(full).toMatchObject({ seat: 3 });
+    expect(full.table).toMatchObject({ phase: 'playing', gameNo: 1 });
+    expect(hello(full.table, who('Late'), 'duck42', T0)).toEqual({ gone: 'started' });
+    expect(hello(start(table, sam), who('Late'), 'duck42', T0)).toEqual({ gone: 'started' });
+  });
+
+  it('a seat count outside 2–4 means 2', () => {
+    for (const n of [1, 5, 2.5, '4', undefined]) expect(bingo(n).table.seats).toHaveLength(2);
+    expect(bingo(3).table.seats).toHaveLength(3);
+  });
+
+  it('in the lobby, leaving frees the seat, and the maker leaving closes the room', () => {
+    const { table, sam, gma } = three();
+    const freed = leave(table, gma, T0);
+    expect(freed.seats.map((s) => s?.name ?? null)).toEqual(['Sam', null, 'Ava', null]);
+    expect(join(freed, who('Leo'))).toMatchObject({ seat: 1 });
+    expect(leave(table, sam, T0 + 7).closeAt).toBe(T0 + 7);
+    expect(hello(leave(table, sam, T0), who('Late'), 'duck42', T0)).toEqual({ gone: 'not-found' });
+  });
+
+  it('moves can be for an empty seat, or one whose phone is away, but not past the last seat', () => {
+    const { table, sam, gma } = three();
+    const going = start(table, sam);
+    const at = (n: number, seat: number) => ({ t: 'move' as const, gameNo: 1, n, seat, m: 900 });
+    expect(move(going, sam, at(0, 3)).moves).toEqual([{ seat: 3, m: 900 }]);
+    expect(move(going, sam, at(0, 4))).toBe(going);
+    expect(move(going, sam, at(0, 1))).toBe(going);
+    expect(move(disconnect(going, gma, T0), sam, at(0, 1)).moves).toHaveLength(1);
+  });
+
+  it('play again waits for everyone still there, and needs 2 of them', () => {
+    const { table, sam, gma, ava } = three();
+    const going = start(table, sam);
+    const two = again(again(going, sam, 1), gma, 1);
+    expect(two).toMatchObject({ gameNo: 1, ready: [true, true, false, false] });
+    expect(again(two, ava, 1)).toMatchObject({ gameNo: 2, ready: [false, false, false, false] });
+    const avaLeft = leave(two, ava, T0);
+    expect(avaLeft.ready).toEqual([false, false, false, false]);
+    const next = again(again(avaLeft, sam, 1), gma, 1);
+    expect(next.gameNo).toBe(2);
+    const alone = leave(leave(going, gma, T0), ava, T0);
+    expect(again(alone, sam, 1)).toBe(alone);
   });
 });
