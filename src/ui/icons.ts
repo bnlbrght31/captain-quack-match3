@@ -9,6 +9,13 @@ export const ICONS = {
   back: svg('<path d="M15 5l-7 7 7 7"/>'),
   pencil: svg('<path d="M4 20l4-1 10-10-3-3L5 16z"/><path d="M13.5 7.5l3 3"/>'),
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
+  minus: svg('<path d="M5 12h14"/>'),
+  city: svg('<path d="M3 21h18"/><path d="M5 21V10l4-3 4 3v11" fill="currentColor"/><path d="M13 21V4h6v17"/><path d="M16 8v.01M16 12v.01M16 16v.01"/>'),
+  shovel: svg('<path d="M14.5 9.5L20 4M18 2.5L21.5 6"/><path d="M14.5 9.5l-3-1L4 15c-1.500 3-1 5-1 6 1 0 3 .5 6-1l6.500-7.500z" fill="currentColor"/>'),
+  /** City cash: a gold coin. */
+  cash:
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#ffc928" stroke="#c98d0a" stroke-width="1.8"/><circle cx="12" cy="12" r="7" fill="none" stroke="#e5a910" stroke-width="1.4"/>' +
+    '<path d="M14.600 9.300q-1-1.300-2.700-1.300-2.500 0-2.500 1.900 0 1.700 2.600 2.100 2.700.4 2.700 2.200 0 1.900-2.700 1.900-1.900 0-2.900-1.500M12 6.300v11.400" fill="none" stroke="#8f6206" stroke-width="1.700" stroke-linecap="round"/></svg>',
   play: svg('<path d="M8 5.5v13l10-6.5z" fill="currentColor"/>'),
   clock: svg('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2"/><path d="M9.5 2.5h5"/>'),
   trophy: svg('<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4"/><path d="M12 13v4M8.5 20h7M10 17h4"/>'),

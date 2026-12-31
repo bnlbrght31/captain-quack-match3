@@ -11,6 +11,7 @@ import { Sfx } from './ui/audio';
 import { Toaster } from './ui/badges';
 import { h, type Screen } from './ui/dom';
 import { badgesScreen } from './ui/screens/badges';
+import { cityScreen } from './ui/screens/city';
 import { crewScreen } from './ui/screens/crew';
 import { grownupsScreen } from './ui/screens/grownups';
 import { homeScreen } from './ui/screens/home';
@@ -108,6 +109,10 @@ export class App {
 
   showCrew(profileId: string): void {
     this.show(crewScreen(this, profileId));
+  }
+
+  showCity(profileId: string): void {
+    this.show(cityScreen(this, profileId));
   }
 
   showGrownups(): void {

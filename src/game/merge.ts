@@ -6,8 +6,10 @@
 //   name + buddy  the newest change wins
 //   deleted       remembered, so the other device can't bring a player back
 //   boosters      rewards by id (each counted once) + each device's own used tally
+//   city          the newest change to each square wins
 // What stays on one device: its id and each kid's free-play board.
 import type { BoosterSupply, ToolCounts } from './boosters';
+import { newerSquare } from './city';
 import {
   MAX_SYNCED_PROFILES,
   TOP_SCORES,
@@ -93,6 +95,7 @@ export function mergeProfile(id: string, a: Profile, b: Profile, local: Profile 
     stats: totalStats(tallies),
     boosters: mergeSupply(a.boosters, b.boosters),
     group: newerGroup(a.group, b.group),
+    city: mergeMaps(a.city, b.city, newerSquare),
   };
 }
 

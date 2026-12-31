@@ -1,5 +1,7 @@
 import type { App } from '../../app';
 import { captainsBonusRounds, createRng, PANEL_TOOLS, toolNeedsCell, type PanelTool } from '../../engine';
+import { cashEarned } from '../../game/city';
+import { kindsOpenedBy } from '../../game/city-catalog';
 import { levelWinRewards, supplyCounts, type ToolCounts } from '../../game/boosters';
 import {
   applyLevelMove,
@@ -28,6 +30,7 @@ import { getLevel, LEVELS, seaEnds } from '../../levels';
 import { TOOL_HINT, TOOL_NAME, toolSvg } from '../tool-art';
 import { ITEM_NAME, itemSvg } from '../item-art';
 import { PIECE_NAME, pieceUrl } from '../assets';
+import { cityPicture } from '../city-art';
 import { h, type Screen } from '../dom';
 import { ICONS } from '../icons';
 import { avatar, confirmDialog, formatScore } from '../widgets';
@@ -349,7 +352,8 @@ export function levelScreen(app: App, profileId: string, levelId: number): Scree
     await wait(400);
     const score = run.state.score;
     const stars = starsFor(level, score, true);
-    const old = getProfile(app.store.data, profileId)?.levels[levelId];
+    const before = getProfile(app.store.data, profileId);
+    const old = before?.levels[levelId];
     const oldBest = old?.best ?? 0;
     const rec = recordLevel(app.store.data, profileId, levelId, stars, score);
     app.store.update(() => rec.save);
@@ -360,14 +364,17 @@ export function levelScreen(app: App, profileId: string, levelId: number): Scree
       return g.save;
     });
     pendingUnlocks.push(...app.track(profileId, (save) => recordLevelWinStats(save, profileId, stars)));
+    const after = getProfile(app.store.data, profileId);
+    const cash = before && after ? cashEarned(after) - cashEarned(before) : 0;
     // The crew's weekly goal, and news for the crew chat (first wins only, so replays don't spam it).
     app.groups.recordWin(profileId);
     if (stars >= 3 && (old?.stars ?? 0) < 3) app.groups.news(profileId, { kind: 'news', news: 'stars3', n: levelId });
     else if (rec.firstClear) app.groups.news(profileId, { kind: 'news', news: 'level', n: levelId });
-    showWinCard(stars, score, score > oldBest && oldBest > 0, rec.firstClear, earned);
+    showWinCard(stars, score, score > oldBest && oldBest > 0, rec.firstClear, earned, cash);
   };
 
-  const showWinCard = (stars: number, score: number, newBest: boolean, firstClear: boolean, earned: ToolCounts | null) => {
+  const showWinCard = (stars: number, score: number, newBest: boolean, firstClear: boolean, earned: ToolCounts | null, cash: number) => {
+    const opened = firstClear ? kindsOpenedBy(levelId) : [];
     const gifts = earned ? PANEL_TOOLS.filter((t) => earned![t] > 0) : [];
     const next = levelId < LEVELS.length ? levelId + 1 : null;
     const row = starRow(0, 64, 'big');
@@ -381,6 +388,22 @@ export function levelScreen(app: App, profileId: string, levelId: number): Scree
         row,
         h('p', { class: 'results-score' }, formatScore(score)),
         newBest ? h('p', { class: 'results-badge' }, 'New best!') : null,
+        cash > 0
+          ? h(
+              'p',
+              { class: 'results-cash', 'aria-label': `${cash} cash for your city` },
+              h('span', { class: 'results-cash-icon', html: ICONS.cash }),
+              `+${formatScore(cash)} for your city`,
+            )
+          : null,
+        ...opened.map((k) =>
+          h(
+            'p',
+            { class: 'results-opened' },
+            h('img', { src: cityPicture(k).url, alt: '', draggable: 'false' }),
+            h('span', {}, 'You can build the ', h('strong', {}, k.name), '!'),
+          ),
+        ),
         gifts.length
           ? h(
               'div',

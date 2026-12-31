@@ -29,6 +29,11 @@ Safari, so players made while trying the game in Safari won't appear in the inst
   fan (rearranges the board). Using one costs no move. Kids earn them: 2 of each to start,
   a pick axe for a level's first 3 stars, a rocket and anchor for finishing a sea, and a fan for
   every new badge rank (at most 9 of each).
+- **My City:** each kid has an island to build on. Winning levels earns cash (more for later levels
+  and more stars, a little for replays, and levels won before cities existed count too), and cash
+  buys buildings, roads and plants to put anywhere. New buildings open as levels are won. They're
+  only for looks: no timers, nothing to collect. Selling gives all the cash back, moving is free,
+  and cities sync between linked devices.
 - **Free play:** an endless board with no way to lose; it's saved after every move.
 - **Minute Rush:** as many points as you can in 60 seconds, with a top 10 for the device.
 - **Boosters:** rocket (4 in a line), helicopter (2×2 square), bomb (T or L) and rainbow
@@ -71,6 +76,8 @@ Every push to `main` runs the tests, builds and publishes to GitHub Pages
 | How easy 3 stars are | `SMART_3STAR` and `KID_3STAR_GENTLE` in `tools/calibrate.ts` |
 | Tries before Skip is offered | `SKIP_AFTER_FAILS` in `src/game/save.ts` |
 | Booster rewards and the cap of 9 | `src/game/boosters.ts` |
+| City buildings: prices, sizes, which level opens them | `src/game/city-catalog.ts` (drawings in `src/ui/city-art.ts`) |
+| City cash per level, star and replay | `levelPay`, `REPLAY_PAY` and `WELCOME_CASH` in `src/game/city.ts` |
 | Crew goal sizes, crew size, chat stickers and messages | `worker/src/group.ts`, `worker/src/chat-catalog.ts` (redeploy the worker) |
 | Blocked words and typed-message length | `worker/src/text-filter.ts` (ROT13 lists; redeploy the worker) |
 | Tile colors | `src/ui/assets.ts` (`TILE_TINT`) |

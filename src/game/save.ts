@@ -10,6 +10,8 @@ import {
   type PieceType,
 } from '../engine';
 import { giveReward, newSupply, parseSupply, toolCounts, useFromSupply, type BoosterSupply, type Reward, type ToolCounts } from './boosters';
+import { buildInCity, moveInCity, parseCity, removeFromCity, type City } from './city';
+import type { CityKind } from './city-catalog';
 import { addLevelWin, addMove, emptyStats, parseStats, totalStats, type Stats } from './stats';
 
 export const SAVE_VERSION = 1;
@@ -59,6 +61,8 @@ export interface Profile {
   boosters: BoosterSupply;
   /** The Titanic crew the kid sails with (code '' = left one), and when that last changed. */
   group: GroupMembership | null;
+  /** The kid's city (see city.ts; the cash is worked out from the levels, not saved). */
+  city: City;
 }
 
 export interface GroupMembership {
@@ -138,6 +142,7 @@ export function addProfile(
     tallies: {},
     boosters: newSupply(),
     group: null,
+    city: {},
   };
   return { save: { ...save, profiles: [...save.profiles, profile] }, profile };
 }
@@ -284,6 +289,27 @@ export function spendBooster(save: SaveData, id: string, device: string, tool: k
   const profile = getProfile(save, id);
   const supply = profile && useFromSupply(profile.boosters, device, tool);
   return supply ? patchProfile(save, id, (p) => ({ ...p, boosters: supply })) : null;
+}
+
+// ---- city ------------------------------------------------------------------------------------
+
+/** Change a kid's city. The save comes back untouched if the change isn't allowed. */
+function changeCity(save: SaveData, id: string, change: (p: Profile) => City | null): SaveData {
+  const profile = getProfile(save, id);
+  const city = profile && change(profile);
+  return !profile || !city || city === profile.city ? save : patchProfile(save, id, (p) => ({ ...p, city }));
+}
+
+export function buildCityItem(save: SaveData, id: string, kind: CityKind, x: number, y: number, now: Date = new Date()): SaveData {
+  return changeCity(save, id, (p) => buildInCity(p, kind, x, y, now));
+}
+
+export function moveCityItem(save: SaveData, id: string, key: string, x: number, y: number, now: Date = new Date()): SaveData {
+  return changeCity(save, id, (p) => moveInCity(p.city, key, x, y, now));
+}
+
+export function removeCityItem(save: SaveData, id: string, key: string, now: Date = new Date()): SaveData {
+  return changeCity(save, id, (p) => removeFromCity(p.city, key, now));
 }
 
 // ---- groups ----------------------------------------------------------------------------------
@@ -447,6 +473,7 @@ function validProfile(x: unknown): Profile | null {
       isObj(x.group) && typeof x.group.code === 'string' && typeof x.group.at === 'string'
         ? { code: x.group.code, at: x.group.at }
         : null,
+    city: parseCity(x.city),
   };
 }
 

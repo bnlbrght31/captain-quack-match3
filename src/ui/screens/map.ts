@@ -93,6 +93,7 @@ export function mapScreen(app: App, profileId: string): Screen {
         h('span', { class: 'star-chip-icon', html: ICONS.star }),
         String(totalStars(profile)),
       ),
+      iconButton(ICONS.city, 'My City', () => app.showCity(profileId)),
       muteButton(app.sfx),
     ),
     body,

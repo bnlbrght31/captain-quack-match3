@@ -2957,3 +2957,350 @@ body {
     animation: none;
   }
 }
+
+/* ---- my city ---------------------------------------------------------------------------- */
+
+.screen.city {
+  overflow: hidden;
+}
+
+.screen.city .topbar {
+  position: relative;
+  z-index: 3;
+  padding-bottom: 8px;
+}
+
+.screen.city .topbar-title {
+  font-size: 22px;
+  white-space: nowrap;
+}
+
+.cash-chip {
+  font-variant-numeric: tabular-nums;
+}
+
+.city-view {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: #55b9dd;
+  touch-action: none;
+  cursor: grab;
+}
+
+.city-world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+}
+
+.city-world img,
+.city-island,
+.city-mat {
+  position: absolute;
+  max-width: none;
+  pointer-events: none;
+}
+
+.city-world img {
+  transform-origin: 50% 90%;
+}
+
+.city-world img.lifted {
+  opacity: 0.25;
+}
+
+.city-world img.picked {
+  filter: drop-shadow(0 0 5px #fff) drop-shadow(0 0 5px #ffd21f);
+}
+
+/* Above every building: the deepest one is at 2 × the island's size. */
+.city-ghost {
+  position: absolute;
+  z-index: 100;
+}
+
+.city-ghost img.blocked {
+  opacity: 0.55;
+}
+
+.city-mat {
+  overflow: visible;
+}
+
+.city-note {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  z-index: 2;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 10px 18px;
+  border-radius: 18px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 800;
+  text-align: center;
+  opacity: 0;
+  transform: translate(-50%, -10px);
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+  pointer-events: none;
+}
+
+.city-note.on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.city-zoom {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.city-panel {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  height: 196px;
+  padding: 10px 0 12px;
+  background: #f2fbff;
+  box-shadow: 0 -4px 16px rgba(18, 53, 91, 0.18);
+}
+
+.city-tabs {
+  display: flex;
+  justify-content: safe center;
+  gap: 6px;
+  padding: 0 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.city-tab {
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.city-tab.on {
+  background: var(--ink);
+  color: #fff;
+}
+
+.city-cards {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-height: 0;
+  padding: 0 12px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  touch-action: pan-x;
+}
+
+.city-cards::-webkit-scrollbar,
+.city-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.city-card {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  width: 112px;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: 16px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  box-shadow: 0 2px 6px rgba(18, 53, 91, 0.16);
+  cursor: pointer;
+}
+
+.city-card:active {
+  transform: scale(0.96);
+}
+
+.city-card img,
+.city-shovel {
+  flex: 1;
+  min-height: 0;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.city-shovel svg {
+  display: block;
+  height: 100%;
+  max-height: 48px;
+}
+
+.city-card-name {
+  max-width: 100%;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.city-price {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 15px;
+  font-weight: 900;
+}
+
+.city-price-icon svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.city-card.locked img {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+
+.city-card.poor img {
+  opacity: 0.55;
+}
+
+.city-card.poor .city-price {
+  color: #c2272d;
+}
+
+.city-hint {
+  margin: 0;
+  padding: 0 16px;
+  font-size: 19px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.city-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 12px 6px;
+}
+
+.city-actions .btn {
+  padding: 0 18px;
+  font-size: 18px;
+}
+
+.city-actions .btn:disabled {
+  opacity: 0.45;
+}
+
+/* Cash and newly opened buildings on the win card. */
+.results-cash {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 12px 0 0;
+  font-size: 21px;
+  font-weight: 900;
+}
+
+.results-cash-icon svg {
+  display: block;
+  width: 30px;
+  height: 30px;
+}
+
+.results-opened {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 10px 0 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.results-opened img {
+  height: 64px;
+  max-width: 90px;
+  object-fit: contain;
+}
+
+/* The map's top bar has four things beside its title: tighten it on phones so all of them fit. */
+@media (max-width: 480px) {
+  .screen.map .topbar {
+    gap: 6px;
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .screen.map .topbar-title {
+    min-width: 0;
+    font-size: 19px;
+  }
+
+  .screen.map .star-chip {
+    padding: 0 10px 0 6px;
+    font-size: 18px;
+  }
+}
+
+/* A phone on its side: the city's shop moves beside the map. */
+@media (max-height: 480px) and (orientation: landscape) {
+  .screen.city {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 272px;
+  }
+
+  .screen.city .topbar {
+    grid-column: 1 / -1;
+  }
+
+  .city-panel {
+    height: auto;
+    min-height: 0;
+  }
+
+  .city-cards {
+    flex-wrap: wrap;
+    align-content: flex-start;
+    overflow: hidden auto;
+    touch-action: pan-y;
+  }
+
+  .city-card {
+    height: 112px;
+    width: 120px;
+  }
+}

@@ -1,5 +1,6 @@
 import type { App } from '../../app';
 import { totalRanks } from '../../game/achievements';
+import { cityCash } from '../../game/city';
 import { getProfile, groupOf, nextLevel, saveFreePlay, totalStars } from '../../game/save';
 import { LEVELS } from '../../levels';
 import { h, type Screen } from '../dom';
@@ -90,6 +91,13 @@ export function homeScreen(app: App, profileId: string): Screen {
         levelsText(),
         `${totalStars(profile)} of ${LEVELS.length * 3} stars`,
         play('Play', () => app.showMap(profileId)),
+      ),
+      card(
+        ICONS.city,
+        'My City',
+        'Build a city with the cash you win in levels',
+        `${formatScore(cityCash(profile))} cash to spend`,
+        play('Build', () => app.showCity(profileId)),
       ),
       card(
         ICONS.waves,
